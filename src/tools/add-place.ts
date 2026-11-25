@@ -14,7 +14,7 @@ import {
   findDaySectionByDate,
   findPlacesToVisitSection,
   findTripCenter,
-  headingsOf,
+  ambiguousListMessage,
   isSystemSection,
   resolveListRef,
   requireUserId,
@@ -45,13 +45,13 @@ export const addPlaceInputSchema = {
     .string()
     .optional()
     .describe(
-      "Optional day to add the place to. Accepts 'day 2', 'May 4', or ISO '2026-05-04'. Omit to add the place to the trip's 'Places to visit' list (unscheduled).",
+      "Optional day to add the place to. Accepts 'day 2', 'May 4', or ISO '2026-05-04'. If neither day nor section is given, the place goes to the trip's 'Places to visit' list.",
     ),
   section: z
     .string()
     .optional()
     .describe(
-      "Optional custom list (section) to add the place to, identified by its heading (e.g. 'Food & Drink', 'Must-See Spots'). Matching is forgiving: case, punctuation and '&' vs 'and' are ignored, and a unique partial name works ('coffee' → 'Coffee Shops'). Can be combined with 'day' to insert the place into both locations in a single call.",
+      "Custom list to add the place to, by name (e.g. 'Ramen', 'Coffee', 'Food & Drink'). PREFER this over the default 'Places to visit' whenever the trip has a list that fits the place; call wanderlog_list_sections to see the lists. Matching is forgiving: case, punctuation and '&' vs 'and' are ignored, and a unique partial name works ('coffee' → 'Coffee Shops'). An unknown name is an error that lists the available lists; nothing falls back silently. Can be combined with 'day' to add the place to both.",
     ),
   create_list_if_missing: z
     .boolean()
@@ -97,9 +97,11 @@ wanderlog_add_note call because the note lives on the place itself in the itiner
 Use standalone wanderlog_add_note only for freestanding commentary between places (neighborhood
 context, multi-stop transit, day-level tips that aren't about a specific place).
 
-To add to a custom list (e.g. "Coffee Shops", "Food & Drink"), pass its heading as "section".
-Set "create_list_if_missing": true to create the list on the fly if it doesn't exist yet.
-To move a place that's already in the trip into a list, use wanderlog_move_place instead.
+CUSTOM LISTS: many trips organise places into lists such as "Ramen", "Sushi" or "Coffee". When
+the trip has a list that fits, pass it as "section" instead of letting the place land in the
+default "Places to visit" (wanderlog_list_sections shows the lists). Set
+"create_list_if_missing": true to create the list in the same call. To move a place that's
+already in the trip, use wanderlog_move_place instead.
 
 Returns a confirmation including the resolved place name and where it was added.
 `.trim();
@@ -183,7 +185,7 @@ export async function addPlace(
         });
         if (resolved.kind === "ambiguous") {
           throw new WanderlogValidationError(
-            `List "${args.section}" matches several lists in trip "${trip.title}": ${headingsOf(trip, resolved.candidates)}. Retry with the exact heading.`,
+            ambiguousListMessage(trip, args.section, resolved.candidates),
           );
         }
         if (resolved.kind === "none") {

@@ -194,7 +194,7 @@ describe("addPlace into custom lists", () => {
     const result = await addPlace(ctx, { trip_key: "T", place_id: "x", section: "coffee" });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0]!.text).toContain("matches several lists");
+    expect(result.content[0]!.text).toContain("is ambiguous");
     expect(submittedOps).toHaveLength(0);
   });
 
