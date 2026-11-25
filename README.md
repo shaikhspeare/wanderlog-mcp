@@ -101,6 +101,7 @@ and a ryokan in Shinjuku."
 | ------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `wanderlog_list_trips`                | List trips in your account                                                                        |
 | `wanderlog_get_trip`                  | View a full itinerary, or filter to a single day                                                  |
+| `wanderlog_list_sections`             | List a trip's lists, days and reservation sections with item counts                               |
 | `wanderlog_get_trip_url`              | Get a shareable wanderlog.com link                                                                |
 | `wanderlog_get_trip_forwarding_email` | Get a trip's `trip+<id>@wanderlog.com` import address                                             |
 | `wanderlog_search_places`             | Find real-world places near a trip's destination                                                  |
@@ -124,12 +125,12 @@ and a ryokan in Shinjuku."
 | `wanderlog_annotate_place`            | Update an existing place with a note, start/end time, or both                                     |
 | `wanderlog_remove_place`              | Remove a place by natural-language reference                                                      |
 | `wanderlog_move_block`                | Move an existing place or reservation block within its current section                            |
-| `wanderlog_move_place`                | Move an existing place to another undated list or itinerary day, preserving its metadata          |
+| `wanderlog_move_place`                | Move one or many places to another list or itinerary day in one change, preserving metadata       |
 | `wanderlog_reorder_places`            | Reorder places within one list or itinerary day using explicit 1-based positions                  |
 | `wanderlog_reorder_sections`          | Reorder custom lists using 1-based positions                                                      |
 | `wanderlog_update_trip_dates`         | Change a trip's date range                                                                        |
 | `wanderlog_rename_day`                | Rename a day's heading (e.g. `"Barcelona"` → `"Arrival — Feria de Abril"`)                        |
-| `wanderlog_add_section`               | Create a uniquely named custom list, optionally after another section                             |
+| `wanderlog_add_section`               | Create a uniquely named custom list (or reuse it with `exist_ok`), optionally after another one   |
 | `wanderlog_update_section`            | Rename a custom list while preventing duplicate headings                                          |
 | `wanderlog_delete_section`            | Permanently delete a custom list and all blocks inside it                                         |
 | `wanderlog_list_journal`              | List journal (travelogue) stops, optionally filtered by title or date                             |
@@ -143,7 +144,14 @@ Custom sections are undated lists outside Wanderlog's protected default/system s
 Create one with `wanderlog_add_section`, rename it with `wanderlog_update_section`, and delete
 it with `wanderlog_delete_section`. Deleting is destructive: every block in that section is
 removed. Section headings used by these tools must be unique (matching ignores case); ambiguous
-or duplicate targets return errors without submitting a mutation.
+or duplicate targets return errors without submitting a mutation. Pass `exist_ok: true` to
+`wanderlog_add_section` to reuse a list that already exists under an equivalent name.
+
+`wanderlog_list_sections` shows every list, day and reservation section with its item count.
+`wanderlog_add_place`, `wanderlog_add_note` and `wanderlog_add_checklist` take a `section`
+argument to add straight into a list. List names are matched forgivingly ("coffee and pastries"
+finds "Coffee & Pastry", "ramen" finds "Ramen"), and an unknown name returns the available
+lists instead of falling back to `Places to visit`.
 
 ### Moving places between lists and days
 
@@ -152,9 +160,13 @@ start/end time, images, booking fields, and unknown metadata travel with it. Sup
 destination: `target_section` for an undated custom list (or `Places to visit`), or `target_day`
 for `day 2`, `May 4`, or an ISO date such as `2026-05-04`.
 
+Pass `place_refs` instead of `place_ref` to move many places at once. Every reference is
+resolved first and the moves are submitted as one atomic change, so either all of them move or
+none do.
+
 An optional `position` is 1-based among places at the destination; omit it to append after the
-last place. If a place name occurs more than once, qualify `place_ref` with an ordinal and/or
-day, for example `2nd Starbucks on day 3`. Ambiguous places, duplicate section headings,
+last place. If a place name occurs more than once, qualify `place_ref` with an ordinal, a day or
+a list, for example `2nd Starbucks on day 3` or `Kazu in Places to visit`. Ambiguous places, duplicate section headings,
 unknown days, and out-of-range positions return errors without submitting a mutation.
 
 ### Reordering places and custom lists

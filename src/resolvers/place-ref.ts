@@ -1,5 +1,6 @@
 import type { Block, Section, TripPlan } from "../types.js";
 import { isPlaceBlock } from "../types.js";
+import { resolveListRef } from "../tools/shared.js";
 import { resolveDay } from "./day.js";
 
 export type PlaceRefMatch = {
@@ -83,9 +84,11 @@ export function parseOrdinal(ref: string): ParsedOrdinal | null {
  *      ordinal, resolves the rest via the normal flow, then picks the N-th
  *      (or last) candidate from the resulting list. Combines with compound
  *      refs: "2nd Queenstown Gardens on day 4" is valid.
- *   1. Compound "<thing> on <context>" — left side resolved by stages 2-4,
- *      then filtered to candidates whose parent section matches the context
- *      (currently only day references are understood on the right).
+ *   1. Compound "<thing> on <day>" or "<thing> in <list>" — left side resolved
+ *      by stages 2-4, then filtered to candidates in that day or list
+ *      ("Kazu in Ramen", "Ichiran in Places to visit"). An "in" whose right
+ *      side names no list is treated as part of the place name, so names
+ *      like "Bar in the Sky" still match.
  *   2. Role keywords ("the hotel", "the flight", "the train", "the ferry",
  *      "the bus", "the rental car") — first block in the appropriate role
  *      section.
@@ -109,10 +112,7 @@ export function resolvePlaceRef(trip: TripPlan, ref: string): PlaceRefResult {
   const ordinal = parseOrdinal(normalized);
   const body = ordinal ? ordinal.rest : normalized;
 
-  const compound = splitCompound(body);
-  const candidates = compound
-    ? filterByContext(trip, findByLeftSide(trip, compound.left), compound.right)
-    : findByLeftSide(trip, body);
+  const candidates = resolveCandidates(trip, body);
 
   if (ordinal) {
     if (candidates.length === 0) return { kind: "none" };
@@ -124,6 +124,38 @@ export function resolvePlaceRef(trip: TripPlan, ref: string): PlaceRefResult {
   }
 
   return finalize(candidates);
+}
+
+function resolveCandidates(trip: TripPlan, body: string): PlaceRefMatch[] {
+  const inList = splitInList(trip, body);
+  if (inList) {
+    return findByLeftSide(trip, inList.left).filter((c) => c.section.id === inList.section.id);
+  }
+  const compound = splitCompound(body);
+  return compound
+    ? filterByContext(trip, findByLeftSide(trip, compound.left), compound.right)
+    : findByLeftSide(trip, body);
+}
+
+/**
+ * Splits "<place> in <list>" at the last " in " whose right side names exactly one
+ * undated list. Returns null when no split names a list, so the whole ref is matched
+ * as a place name instead.
+ */
+function splitInList(trip: TripPlan, ref: string): { left: string; section: Section } | null {
+  let idx = ref.lastIndexOf(" in ");
+  while (idx > 0) {
+    const left = ref.slice(0, idx).trim();
+    const right = ref.slice(idx + 4).trim();
+    if (left && right) {
+      const resolved = resolveListRef(trip, right, { allowPartial: false });
+      if (resolved.kind === "unique" && resolved.match.section.mode !== "dayPlan") {
+        return { left, section: resolved.match.section };
+      }
+    }
+    idx = ref.lastIndexOf(" in ", idx - 1);
+  }
+  return null;
 }
 
 function findByLeftSide(trip: TripPlan, ref: string): PlaceRefMatch[] {

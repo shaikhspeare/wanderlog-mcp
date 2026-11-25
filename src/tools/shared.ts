@@ -322,6 +322,18 @@ export function headingsOf(trip: TripPlan, candidates: SectionMatch[]): string {
   return candidates.map((c) => `"${listHeadingOf(trip, c.index) || "(untitled)"}"`).join(", ");
 }
 
+export function ambiguousListMessage(
+  trip: TripPlan,
+  ref: string,
+  candidates: SectionMatch[],
+): string {
+  const headings = candidates.map((c) => listHeadingOf(trip, c.index) || "(untitled)");
+  if (new Set(headings.map((h) => h.toLowerCase())).size === 1) {
+    return `List "${ref}" is ambiguous: ${headings.length} lists are named "${headings[0]}". Rename one in Wanderlog, then retry.`;
+  }
+  return `List "${ref}" is ambiguous: it matches ${headingsOf(trip, candidates)}. Retry with the exact heading.`;
+}
+
 const SYSTEM_SECTION_TYPES = new Set(["hotels", "flights", "transit", "rentalCars"]);
 
 export function isSystemSection(section: Section): boolean {
@@ -539,7 +551,7 @@ export function findBlockTargetSection(
     }
     if (resolved.kind === "ambiguous") {
       throw new WanderlogValidationError(
-        `Section "${target.section}" matches several lists: ${headingsOf(trip, resolved.candidates)}. Retry with the exact heading.`,
+        ambiguousListMessage(trip, target.section, resolved.candidates),
       );
     }
     const found = resolved.match;

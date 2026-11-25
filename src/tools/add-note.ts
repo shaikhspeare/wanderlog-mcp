@@ -23,7 +23,7 @@ export const addNoteInputSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      "Optional undated section to add the note to, identified by its heading (e.g. 'Notes', 'Food & Drink', or 'Places to visit'). Matching is case-insensitive and takes precedence over 'day'. Omit both to add to the 'Places to visit' list.",
+      "Optional list to add the note to, by name (e.g. 'Notes', 'Food & Drink', or 'Places to visit'); call wanderlog_list_sections to see the trip's lists. Matching is forgiving (case, punctuation, '&' vs 'and', plurals) and an unknown name is an error listing the available lists. Takes precedence over 'day'. Omit both to add to the 'Places to visit' list.",
     ),
 });
 

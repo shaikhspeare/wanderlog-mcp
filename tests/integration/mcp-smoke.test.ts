@@ -90,7 +90,7 @@ describe("MCP stdio server (smoke)", () => {
     expect(p.pid).toBeDefined();
   });
 
-  it("responds to tools/list with all 37 tools", async () => {
+  it("responds to tools/list with all 38 tools", async () => {
     const p = startServer();
     await waitForReady(p);
     await initialize(p);
@@ -124,6 +124,7 @@ describe("MCP stdio server (smoke)", () => {
       "wanderlog_get_trip_url",
       "wanderlog_list_expenses",
       "wanderlog_list_journal",
+      "wanderlog_list_sections",
       "wanderlog_list_trips",
       "wanderlog_move_block",
       "wanderlog_move_place",

@@ -32,7 +32,7 @@ export const addChecklistInputSchema = {
     .min(1)
     .optional()
     .describe(
-      "Optional undated section to add the checklist to, identified by its heading (e.g. 'Notes', 'Trip Preparations', or 'Places to visit'). Matching is case-insensitive and takes precedence over 'day'. Omit both to add to the 'Places to visit' list.",
+      "Optional list to add the checklist to, by name (e.g. 'Notes', 'Trip Preparations', or 'Places to visit'); call wanderlog_list_sections to see the trip's lists. Matching is forgiving (case, punctuation, '&' vs 'and', plurals) and an unknown name is an error listing the available lists. Takes precedence over 'day'. Omit both to add to the 'Places to visit' list.",
     ),
 };
 
