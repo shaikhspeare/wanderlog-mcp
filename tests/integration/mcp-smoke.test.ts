@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { resolveTestTripKey } from "./test-trip.ts";
 
 /**
  * Smoke-tests the compiled stdio server by sending JSON-RPC frames and reading
@@ -7,6 +8,11 @@ import { afterEach, describe, expect, it } from "vitest";
  */
 describe("MCP stdio server (smoke)", () => {
   let proc: ChildProcessWithoutNullStreams | undefined;
+  let tripKey: string;
+
+  beforeAll(async () => {
+    tripKey = await resolveTestTripKey();
+  }, 20_000);
 
   afterEach(() => {
     proc?.kill("SIGINT");
@@ -84,7 +90,7 @@ describe("MCP stdio server (smoke)", () => {
     expect(p.pid).toBeDefined();
   });
 
-  it("responds to tools/list with all 37 tools", async () => {
+  it("responds to tools/list with all 38 tools", async () => {
     const p = startServer();
     await waitForReady(p);
     await initialize(p);
@@ -118,6 +124,7 @@ describe("MCP stdio server (smoke)", () => {
       "wanderlog_get_trip_url",
       "wanderlog_list_expenses",
       "wanderlog_list_journal",
+      "wanderlog_list_sections",
       "wanderlog_list_trips",
       "wanderlog_move_block",
       "wanderlog_move_place",
@@ -125,9 +132,9 @@ describe("MCP stdio server (smoke)", () => {
       "wanderlog_remove_journal",
       "wanderlog_remove_note",
       "wanderlog_remove_place",
+      "wanderlog_rename_day",
       "wanderlog_reorder_places",
       "wanderlog_reorder_sections",
-      "wanderlog_rename_day",
       "wanderlog_search_guides",
       "wanderlog_search_hotels",
       "wanderlog_search_places",
@@ -167,7 +174,7 @@ describe("MCP stdio server (smoke)", () => {
       params: {
         name: "wanderlog_get_trip",
         arguments: {
-          trip_key: process.env.WANDERLOG_TRIP_KEY,
+          trip_key: tripKey,
           response_format: "concise",
         },
       },
@@ -191,7 +198,7 @@ describe("MCP stdio server (smoke)", () => {
       params: {
         name: "wanderlog_search_places",
         arguments: {
-          trip_key: process.env.WANDERLOG_TRIP_KEY,
+          trip_key: tripKey,
           query: "coffee",
           response_format: "concise",
         },
@@ -214,7 +221,7 @@ describe("MCP stdio server (smoke)", () => {
       params: {
         name: "wanderlog_get_trip_url",
         arguments: {
-          trip_key: process.env.WANDERLOG_TRIP_KEY,
+          trip_key: tripKey,
           mode: "edit",
         },
       },

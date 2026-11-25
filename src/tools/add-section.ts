@@ -2,7 +2,14 @@ import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { WanderlogError, WanderlogValidationError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
-import { buildSectionObject, resolveSectionRef, requireUserId, submitOp } from "./shared.js";
+import {
+  buildSectionObject,
+  listHeading,
+  resolveListRef,
+  resolveSectionRef,
+  requireUserId,
+  submitOp,
+} from "./shared.js";
 
 export const addSectionInputSchema = {
   trip_key: z
@@ -16,6 +23,12 @@ export const addSectionInputSchema = {
     .optional()
     .describe(
       "Heading for the new section (e.g. 'Food & Drink', 'Must-See Spots'). Omit for an untitled section.",
+    ),
+  exist_ok: z
+    .boolean()
+    .optional()
+    .describe(
+      "When true and a list with this name (or an equivalent one, ignoring case, punctuation and plurals) already exists, return it instead of failing. Use this when you just need the list to exist.",
     ),
   after_section: z
     .string()
@@ -35,13 +48,15 @@ The new section is empty; add places to it with wanderlog_add_place by passing t
 heading as the "section" parameter, or use wanderlog_add_note / wanderlog_add_checklist.
 
 Returns the heading and position of the inserted section.
-The heading must be unique among undated sections; duplicate or ambiguous insertion targets
-are rejected without making a change.
+The heading must be unique among undated sections; a duplicate is rejected without a change
+unless exist_ok is true, in which case the existing list is returned. Ambiguous insertion
+targets are always rejected.
 `.trim();
 
 type Args = {
   trip_key: string;
   heading?: string;
+  exist_ok?: boolean;
   after_section?: string;
 };
 
@@ -52,8 +67,17 @@ export async function addSection(
   try {
     requireUserId(ctx);
     const heading = args.heading ?? "";
-    const tripTitle = await submitOp(ctx, args.trip_key, async (entry, submit) => {
+    const outcome = await submitOp(ctx, args.trip_key, async (entry, submit) => {
       const trip = entry.snapshot;
+      if (args.exist_ok && heading.trim()) {
+        const existing = resolveListRef(trip, heading, { allowPartial: false });
+        if (existing.kind === "unique" && existing.match.section.mode !== "dayPlan") {
+          return {
+            tripTitle: trip.title,
+            existing: listHeading(trip, existing.match),
+          };
+        }
+      }
       const normalizedHeading = heading.trim().toLowerCase();
       const duplicate =
         normalizedHeading === "places" ||
@@ -90,8 +114,19 @@ export async function addSection(
         { p: ["itinerary", "sections", insertIndex], li: buildSectionObject(heading) },
       ];
       await submit(ops);
-      return trip.title;
+      return { tripTitle: trip.title, existing: null };
     });
+    const { tripTitle } = outcome;
+    if (outcome.existing !== null) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: `List "${outcome.existing}" already exists in "${tripTitle}"; no change made.`,
+          },
+        ],
+      };
+    }
 
     const headingLabel = heading || "(untitled)";
     const positionLabel = args.after_section ? `after "${args.after_section}"` : "at the end";
