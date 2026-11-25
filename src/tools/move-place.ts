@@ -21,7 +21,7 @@ export const movePlaceInputSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      "Natural-language place reference. Narrow repeated names with an ordinal, a day or a list: '2nd Starbucks on day 3', 'Kazu in Places to visit'. Provide exactly one of place_ref and place_refs.",
+      "Natural-language place reference. Narrow repeated names with an ordinal, a day or a list: '2nd Starbucks on day 3', 'Louvre in Places to visit'. Provide exactly one of place_ref and place_refs.",
     ),
   place_refs: z
     .array(z.string().min(1))
@@ -36,7 +36,7 @@ export const movePlaceInputSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      "Destination list, such as 'Ramen', 'Food & Drink' or 'Places to visit'. Matching is forgiving (case, punctuation, plurals). Provide exactly one of target_section and target_day.",
+      "Destination list, such as 'Museums', 'Food & Drink' or 'Places to visit'. Matching is forgiving (case, punctuation, plurals). Provide exactly one of target_section and target_day.",
     ),
   target_day: z
     .string()
@@ -56,7 +56,7 @@ export const movePlaceInputSchema = z.object({
 });
 
 export const movePlaceDescription = `
-Moves existing places to a custom list (e.g. "Ramen"), "Places to visit", or a dated itinerary
+Moves existing places to a custom list (e.g. "Museums"), "Places to visit", or a dated itinerary
 day without recreating them. The exact blocks move, keeping notes, start/end times, images,
 linked expenses and all other metadata, and the change shows up live in the Wanderlog app.
 
@@ -64,7 +64,7 @@ Use place_ref for one place or place_refs to move many in one atomic call. Provi
 of target_section and target_day. Call wanderlog_list_sections to see the trip's lists.
 
 References must resolve uniquely. Narrow repeated names with an ordinal ("2nd Starbucks"), a day
-("Starbucks on day 3") or a list ("Kazu in Places to visit"). Missing, ambiguous or repeated
+("Starbucks on day 3") or a list ("Louvre in Places to visit"). Missing, ambiguous or repeated
 references are rejected without changes. The optional position is 1-based among places at the
 destination; omitted means last.
 `.trim();

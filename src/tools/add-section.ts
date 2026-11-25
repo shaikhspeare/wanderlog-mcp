@@ -4,7 +4,7 @@ import { WanderlogError, WanderlogValidationError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
 import {
   buildSectionObject,
-  headingsOf,
+  listHeading,
   resolveListRef,
   resolveSectionRef,
   requireUserId,
@@ -74,7 +74,7 @@ export async function addSection(
         if (existing.kind === "unique" && existing.match.section.mode !== "dayPlan") {
           return {
             tripTitle: trip.title,
-            existing: headingsOf(trip, [existing.match]).slice(1, -1),
+            existing: listHeading(trip, existing.match),
           };
         }
       }

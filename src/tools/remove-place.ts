@@ -12,7 +12,7 @@ export const removePlaceInputSchema = {
     .string()
     .min(1)
     .describe(
-      "Natural-language reference to the place you want to remove. Examples: 'Queenstown Gardens', 'the hotel', 'the sushi place on day 3'. Supports ordinal prefixes for duplicates: '1st Queenstown Gardens', 'second Queenstown Gardens', 'last Queenstown Gardens'. Supports day filters via ' on ': 'Queenstown Gardens on May 4'. Supports list filters via ' in ': 'Kazu in Ramen'. Ordinals combine with either filter: '2nd Queenstown Gardens on May 4'.",
+      "Natural-language reference to the place you want to remove. Examples: 'Queenstown Gardens', 'the hotel', 'the sushi place on day 3'. Supports ordinal prefixes for duplicates: '1st Queenstown Gardens', 'second Queenstown Gardens', 'last Queenstown Gardens'. Supports day filters via ' on ': 'Queenstown Gardens on May 4'. Supports list filters via ' in ': 'Louvre in Museums'. Ordinals combine with either filter: '2nd Queenstown Gardens on May 4'.",
     ),
 };
 
@@ -24,7 +24,7 @@ Supported reference forms:
   - Exact or partial name: "Queenstown Gardens", "Gardens"
   - Role keywords: "the hotel", "the flight", "the train"
   - Day filter: "Queenstown Gardens on May 4" or "... on day 3"
-  - List filter: "Kazu in Ramen" or "... in Places to visit"
+  - List filter: "Louvre in Museums" or "... in Places to visit"
   - Ordinal prefix (for duplicates): "1st Queenstown Gardens", "second X", "last X"
   - Combined: "2nd Queenstown Gardens on May 4"
 

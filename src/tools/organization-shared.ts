@@ -8,7 +8,7 @@ import {
   describeAvailableLists,
   describeSection,
   findDaySectionByDate,
-  headingsOf,
+  listHeading,
   isSystemSection,
   resolveListRef,
   type SectionMatch,
@@ -56,7 +56,7 @@ export function resolveOrganizationTarget(
   }
   return {
     ...resolved.match,
-    label: `list "${headingsOf(trip, [resolved.match]).slice(1, -1)}"`,
+    label: `list "${listHeading(trip, resolved.match)}"`,
   };
 }
 

@@ -86,9 +86,9 @@ export function parseOrdinal(ref: string): ParsedOrdinal | null {
  *      refs: "2nd Queenstown Gardens on day 4" is valid.
  *   1. Compound "<thing> on <day>" or "<thing> in <list>" — left side resolved
  *      by stages 2-4, then filtered to candidates in that day or list
- *      ("Kazu in Ramen", "Ichiran in Places to visit"). An "in" whose right
- *      side names no list is treated as part of the place name, so names
- *      like "Bar in the Sky" still match.
+ *      ("Louvre in Museums", "Louvre in Places to visit"). An "in" whose right
+ *      side names no list, or whose list holds no match, falls back to the
+ *      whole string as a place name, so "Bar in the Sky" still matches.
  *   2. Role keywords ("the hotel", "the flight", "the train", "the ferry",
  *      "the bus", "the rental car") — first block in the appropriate role
  *      section.
@@ -129,7 +129,13 @@ export function resolvePlaceRef(trip: TripPlan, ref: string): PlaceRefResult {
 function resolveCandidates(trip: TripPlan, body: string): PlaceRefMatch[] {
   const inList = splitInList(trip, body);
   if (inList) {
-    return findByLeftSide(trip, inList.left).filter((c) => c.section.id === inList.section.id);
+    const filtered = findByLeftSide(trip, inList.left).filter(
+      (c) => c.section.id === inList.section.id,
+    );
+    if (filtered.length > 0) return filtered;
+    // A place literally named "Pizza in Napoli" must still resolve when the trip
+    // also has a "Napoli" list that doesn't contain it.
+    return findByLeftSide(trip, body);
   }
   const compound = splitCompound(body);
   return compound

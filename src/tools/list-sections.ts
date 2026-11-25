@@ -10,7 +10,7 @@ export const listSectionsInputSchema = {
 
 export const listSectionsDescription = `
 Lists every section of a Wanderlog trip in order: "Places to visit", the user's custom lists
-(e.g. "Ramen", "Coffee", "Day Trips"), itinerary days, and reservation sections such as hotels.
+(e.g. "Museums", "Food & Drink", "Day Trips"), itinerary days, and reservation sections such as hotels.
 Each line gives the section's name, its type (places_to_visit, custom_list, day, hotels,
 flights, transit, rental_cars) and how many items it holds.
 

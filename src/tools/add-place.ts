@@ -51,7 +51,7 @@ export const addPlaceInputSchema = {
     .string()
     .optional()
     .describe(
-      "Custom list to add the place to, by name (e.g. 'Ramen', 'Coffee', 'Food & Drink'). PREFER this over the default 'Places to visit' whenever the trip has a list that fits the place; call wanderlog_list_sections to see the lists. Matching is forgiving: case, punctuation and '&' vs 'and' are ignored, and a unique partial name works ('coffee' → 'Coffee Shops'). An unknown name is an error that lists the available lists; nothing falls back silently. Can be combined with 'day' to add the place to both.",
+      "Custom list to add the place to, by name (e.g. 'Museums', 'Food & Drink', 'Day Trips'). PREFER this over the default 'Places to visit' whenever the trip has a list that fits the place; call wanderlog_list_sections to see the lists. Matching is forgiving: case, punctuation and '&' vs 'and' are ignored, and a unique partial name works ('coffee' → 'Coffee Shops'). An unknown name is an error that lists the available lists; nothing falls back silently. Can be combined with 'day' to add the place to both.",
     ),
   create_list_if_missing: z
     .boolean()
@@ -97,7 +97,7 @@ wanderlog_add_note call because the note lives on the place itself in the itiner
 Use standalone wanderlog_add_note only for freestanding commentary between places (neighborhood
 context, multi-stop transit, day-level tips that aren't about a specific place).
 
-CUSTOM LISTS: many trips organise places into lists such as "Ramen", "Sushi" or "Coffee". When
+CUSTOM LISTS: many trips organise places into lists such as "Museums", "Food & Drink" or "Day Trips". When
 the trip has a list that fits, pass it as "section" instead of letting the place land in the
 default "Places to visit" (wanderlog_list_sections shows the lists). Set
 "create_list_if_missing": true to create the list in the same call. To move a place that's
