@@ -150,7 +150,7 @@ or duplicate targets return errors without submitting a mutation. Pass `exist_ok
 `wanderlog_list_sections` shows every list, day and reservation section with its item count.
 `wanderlog_add_place`, `wanderlog_add_note` and `wanderlog_add_checklist` take a `section`
 argument to add straight into a list. List names are matched forgivingly ("coffee and pastries"
-finds "Coffee & Pastry", "ramen" finds "Ramen"), and an unknown name returns the available
+finds "Coffee & Pastry", "museum" finds "Museums"), and an unknown name returns the available
 lists instead of falling back to `Places to visit`.
 
 ### Moving places between lists and days
@@ -166,7 +166,7 @@ none do.
 
 An optional `position` is 1-based among places at the destination; omit it to append after the
 last place. If a place name occurs more than once, qualify `place_ref` with an ordinal, a day or
-a list, for example `2nd Starbucks on day 3` or `Kazu in Places to visit`. Ambiguous places, duplicate section headings,
+a list, for example `2nd Starbucks on day 3` or `Louvre in Places to visit`. Ambiguous places, duplicate section headings,
 unknown days, and out-of-range positions return errors without submitting a mutation.
 
 ### Reordering places and custom lists

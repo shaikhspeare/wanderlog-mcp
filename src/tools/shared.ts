@@ -190,7 +190,7 @@ export function resolveSectionRef(trip: TripPlan, ref: string): SectionRefResult
   return { kind: "ambiguous", candidates };
 }
 
-const FILLER_WORDS = new Set(["the", "my", "our", "a", "an", "list", "lists", "section"]);
+const FILLER_WORDS = new Set(["the", "my", "our", "a", "an", "and", "list", "section"]);
 
 function listWords(value: string): string[] {
   return value
@@ -205,6 +205,7 @@ function listWords(value: string): string[] {
 
 function singular(word: string): string {
   if (word.length > 4 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
+  if (word.length > 4 && /(?:ss|x|z|ch|sh)es$/.test(word)) return word.slice(0, -2);
   if (word.length > 3 && word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
   return word;
 }
@@ -255,8 +256,9 @@ export type ListRefOptions = {
  *   2. canonical form among lists (case, accents, punctuation, "&", plurals,
  *      "my … list" ignored)
  *   3. exact heading on a dated day / system section, so callers can explain the mix-up
- *   4. partial: every word of the ref prefixes a word of the heading; the heading
- *      with the highest share of covered words wins, ties are ambiguous
+ *   4. partial: every word of the ref is a whole word of the heading ("coffee" →
+ *      "Coffee Shops"); the heading with the highest share of covered words wins,
+ *      ties are ambiguous. Whole words only, so "bar" never lands in "Barcelona".
  * Lists are preferred over same-named days, so a list called "Arrival day" is never
  * rejected just because a day carries that heading too. Only genuinely
  * indistinguishable candidates come back ambiguous.
@@ -304,9 +306,7 @@ export function resolveListRef(
     .map((list) => {
       const used = new Set<number>();
       for (const word of wanted) {
-        const hit = list.words.findIndex(
-          (candidate, i) => !used.has(i) && candidate.startsWith(word),
-        );
+        const hit = list.words.findIndex((candidate, i) => !used.has(i) && candidate === word);
         if (hit < 0) return null;
         used.add(hit);
       }
@@ -318,8 +318,13 @@ export function resolveListRef(
   return toResult(partial.filter((list) => list.coverage === best));
 }
 
+/** Display name of an undated list ("Places to visit" for the default list). */
+export function listHeading(trip: TripPlan, match: SectionMatch): string {
+  return listHeadingOf(trip, match.index) || "(untitled)";
+}
+
 export function headingsOf(trip: TripPlan, candidates: SectionMatch[]): string {
-  return candidates.map((c) => `"${listHeadingOf(trip, c.index) || "(untitled)"}"`).join(", ");
+  return candidates.map((c) => `"${listHeading(trip, c)}"`).join(", ");
 }
 
 export function ambiguousListMessage(
@@ -327,7 +332,7 @@ export function ambiguousListMessage(
   ref: string,
   candidates: SectionMatch[],
 ): string {
-  const headings = candidates.map((c) => listHeadingOf(trip, c.index) || "(untitled)");
+  const headings = candidates.map((c) => listHeading(trip, c));
   if (new Set(headings.map((h) => h.toLowerCase())).size === 1) {
     return `List "${ref}" is ambiguous: ${headings.length} lists are named "${headings[0]}". Rename one in Wanderlog, then retry.`;
   }
@@ -546,7 +551,7 @@ export function findBlockTargetSection(
     const resolved = resolveListRef(trip, target.section);
     if (resolved.kind === "none") {
       throw new WanderlogValidationError(
-        `Section "${target.section}" not found in trip "${trip.title}". ${describeAvailableLists(trip)} Create a new list with wanderlog_add_section.`,
+        `Section "${target.section}" not found in trip "${trip.title}". ${describeAvailableLists(trip)} Create it with wanderlog_add_section.`,
       );
     }
     if (resolved.kind === "ambiguous") {

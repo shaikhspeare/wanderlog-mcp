@@ -5,6 +5,7 @@ import { resolvePlaceRef } from "../../src/resolvers/place-ref.ts";
 import { addSection } from "../../src/tools/add-section.ts";
 import { formatSections, listSections } from "../../src/tools/list-sections.ts";
 import { movePlace } from "../../src/tools/move-place.ts";
+import { resolveListRef } from "../../src/tools/shared.ts";
 import { isPlaceBlock, type Section, type TripPlan } from "../../src/types.ts";
 
 let nextId = 1000;
@@ -279,5 +280,51 @@ describe("move_place with place_refs", () => {
     });
     expect(result.isError).toBe(true);
     expect(submittedOps).toHaveLength(0);
+  });
+});
+
+describe("generality edge cases", () => {
+  function tripWith(headings: string[], places: Array<[string, string]> = []): TripPlan {
+    const trip = makeTrip();
+    for (const heading of headings) trip.itinerary.sections.push(section({ heading }));
+    for (const [name, heading] of places) {
+      const target = trip.itinerary.sections.find((s) => s.heading === heading)!;
+      target.blocks.push(place(name) as Section["blocks"][number]);
+    }
+    return trip;
+  }
+
+  it("does not let '&'/'and' tip a partial match toward the wrong list", () => {
+    const trip = tripWith(["Food & Drink", "Other Foods"]);
+    expect(resolveListRef(trip, "food").kind).toBe("ambiguous");
+  });
+
+  it("matches whole words only, never prefixes", () => {
+    const trip = tripWith(["Barcelona Tapas"]);
+    expect(resolveListRef(trip, "bar").kind).toBe("none");
+    expect(resolveListRef(trip, "tapas").kind).toBe("unique");
+  });
+
+  it.each([
+    ["Churches", "church"],
+    ["Boxes", "box"],
+    ["Glasses", "glass"],
+    ["Bakeries", "bakery"],
+  ])("treats %s and %s as the same list", (heading, ref) => {
+    const result = resolveListRef(tripWith([heading]), ref);
+    expect(result.kind).toBe("unique");
+  });
+
+  it("falls back to the full place name when the 'in' list does not hold it", () => {
+    const trip = tripWith(["Napoli"], [["Pizza in Napoli", "Places to visit"]]);
+    const result = resolvePlaceRef(trip, "Pizza in Napoli");
+    expect(result.kind).toBe("unique");
+    if (result.kind === "unique") expect(result.match.section.heading).toBe("Places to visit");
+  });
+
+  it("works with non-English list names", () => {
+    const trip = tripWith(["ラーメン", "Cafés & Pâtisseries"]);
+    expect(resolveListRef(trip, "ラーメン").kind).toBe("unique");
+    expect(resolveListRef(trip, "cafes and patisseries").kind).toBe("unique");
   });
 });

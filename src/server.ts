@@ -178,7 +178,7 @@ of places. A complete itinerary uses these building blocks:
      get there, what to order, booking tips, opening hours. ALWAYS use "start_time" and
      "end_time" to schedule each place (e.g. start_time: "09:00", end_time: "10:30").
      This is one tool call instead of two — faster and the note lives on the place itself.
-     If the trip has custom lists (e.g. "Ramen", "Coffee"; see wanderlog_list_sections), put
+     If the trip has custom lists (e.g. "Museums", "Food & Drink"; see wanderlog_list_sections), put
      unscheduled places in the list that fits via the "section" parameter rather than the
      default "Places to visit".
   2. wanderlog_add_note — use ONLY for freestanding commentary between places: neighborhood
