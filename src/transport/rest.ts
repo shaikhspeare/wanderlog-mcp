@@ -19,6 +19,19 @@ import type {
 
 type Envelope<T> = { success?: boolean } & T;
 
+const RATE_LIMIT_RETRY_DELAYS_MS = [2_000, 4_000, 8_000];
+const MAX_RETRY_AFTER_MS = 30_000;
+
+export function retryDelayMs(retryAfter: string | null, attempt: number): number {
+  const fallback = RATE_LIMIT_RETRY_DELAYS_MS[attempt] ?? MAX_RETRY_AFTER_MS;
+  if (!retryAfter) return fallback;
+  const seconds = Number(retryAfter);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000, MAX_RETRY_AFTER_MS);
+  const date = Date.parse(retryAfter);
+  if (Number.isFinite(date)) return Math.min(Math.max(date - Date.now(), 0), MAX_RETRY_AFTER_MS);
+  return fallback;
+}
+
 export class RestClient {
   constructor(private readonly config: Config) {}
 
@@ -47,11 +60,25 @@ export class RestClient {
     if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
 
     let response: Response;
-    try {
-      response = await fetch(url, init);
-    } catch (err) {
-      throw new WanderlogNetworkError(
-        `Request to ${method} ${path} failed: ${(err as Error).message}`,
+    for (let attempt = 0; ; attempt++) {
+      try {
+        response = await fetch(url, init);
+      } catch (err) {
+        throw new WanderlogNetworkError(
+          `Request to ${method} ${path} failed: ${(err as Error).message}`,
+        );
+      }
+      // A 429 is refused before the server acts on it, so resending is safe for writes too.
+      if (response.status !== 429 || attempt >= RATE_LIMIT_RETRY_DELAYS_MS.length) break;
+      const delay = retryDelayMs(response.headers.get("retry-after"), attempt);
+      await new Promise((r) => setTimeout(r, delay));
+    }
+
+    if (response.status === 429) {
+      throw new WanderlogError(
+        `Wanderlog rate limit hit on ${method} ${path}`,
+        "rate_limited",
+        "Wanderlog is limiting requests. Wait a minute, then retry with fewer changes at once.",
       );
     }
 
