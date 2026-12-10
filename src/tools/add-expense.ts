@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  budgetUser,
+  memberLabel,
+  resolveMember,
+  resolveSplitWith,
+  tripMembers,
+} from "./collaborators-shared.js";
 import type { AppContext } from "../context.js";
 import { WanderlogError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
@@ -48,6 +55,17 @@ export const addExpenseInputSchema = {
     .regex(/^\d{4}-\d{2}-\d{2}$/, "must be YYYY-MM-DD")
     .optional()
     .describe("Date of the expense, YYYY-MM-DD. Defaults to today if omitted."),
+  paid_by: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Who paid: display name or @username of a trip collaborator. Defaults to you."),
+  split_with: z
+    .array(z.string().min(1))
+    .optional()
+    .describe(
+      'Who shares this cost equally: collaborator names/@usernames, or ["everyone"]. Only registered trip collaborators can be included. Omit for an unsplit expense.',
+    ),
 };
 
 export const addExpenseDescription = `
@@ -68,6 +86,8 @@ type Args = {
   description: string;
   place?: string;
   date?: string;
+  paid_by?: string;
+  split_with?: string[];
 };
 
 export async function addExpense(
@@ -79,6 +99,10 @@ export async function addExpense(
     const expenseDate = args.date ?? new Date().toISOString().slice(0, 10);
     const result = await submitOp(ctx, args.trip_key, async (entry, submit) => {
       const trip = entry.snapshot;
+      const payer = args.paid_by
+        ? resolveMember(trip, args.paid_by, userId)
+        : (tripMembers(trip).find((m) => m.id === userId) ?? { id: userId, username: "you" });
+      const splitUsers = args.split_with ? resolveSplitWith(trip, args.split_with, userId) : [];
       let blockId: number | null = null;
       let associatedDate: string | null = null;
       if (args.place) {
@@ -126,9 +150,9 @@ export async function addExpense(
         category: args.category,
         description: args.description,
         date: expenseDate,
-        paidByUserId: userId,
-        paidByUser: { type: "registered", id: userId },
-        splitWith: { type: "individuals", users: [] },
+        paidByUserId: payer.id,
+        paidByUser: budgetUser(payer),
+        splitWith: { type: "individuals", users: splitUsers.map(budgetUser) },
         blockId,
         associatedDate: associatedDate ?? expenseDate,
       };
@@ -142,13 +166,19 @@ export async function addExpense(
         },
       ];
       await submit(ops);
-      return { tripTitle: trip.title };
+      return {
+        tripTitle: trip.title,
+        payerLabel: args.paid_by ? memberLabel(payer) : null,
+        splitLabel: splitUsers.length > 0 ? splitUsers.map(memberLabel).join(", ") : null,
+      };
     });
     if ("response" in result && result.response) return result.response;
 
     const currencyLabel = args.currency.toUpperCase();
     const linkLabel = args.place ? ` (linked to ${args.place})` : "";
-    const text = `Added expense: ${currencyLabel} ${args.amount} for "${args.description}"${linkLabel} in "${result.tripTitle}".`;
+    const payerLabel = result.payerLabel ? `, paid by ${result.payerLabel}` : "";
+    const splitLabel = result.splitLabel ? `, split equally with ${result.splitLabel}` : "";
+    const text = `Added expense: ${currencyLabel} ${args.amount} for "${args.description}"${linkLabel}${payerLabel}${splitLabel} in "${result.tripTitle}".`;
     return { content: [{ type: "text", text }] };
   } catch (err) {
     const msg =

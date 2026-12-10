@@ -2,7 +2,13 @@ import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { WanderlogError, WanderlogNotFoundError, WanderlogValidationError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
-import type { Expense } from "../types.js";
+import type { Contributor, Expense } from "../types.js";
+import {
+  budgetUser,
+  memberLabel,
+  resolveMember,
+  resolveSplitWith,
+} from "./collaborators-shared.js";
 import { findExpenseMatches, formatCandidateList, formatExpense } from "./expenses-shared.js";
 import { submitOp } from "./shared.js";
 
@@ -70,11 +76,23 @@ export const editExpenseInputSchema = {
     .describe(
       "New date for the expense, YYYY-MM-DD. Updates both the expense date and the budget day it's grouped under (Wanderlog's budget list displays this date). Omit to leave unchanged.",
     ),
+  new_paid_by: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("New payer: display name or @username of a trip collaborator."),
+  new_split_with: z
+    .array(z.string().min(1))
+    .optional()
+    .describe(
+      'Replace who shares this cost equally: collaborator names/@usernames, ["everyone"], or [] to stop splitting.',
+    ),
 };
 
 export const editExpenseDescription = `
 Edits an existing budget expense on a Wanderlog trip. Find the expense by a case-insensitive
-substring of its description, then change any of: description, amount, currency, category, date.
+substring of its description, then change any of: description, amount, currency, category, date,
+who paid, and who it is split with (registered trip collaborators only).
 
 If none match, an error is returned. If several match, a numbered list is returned and nothing is
 changed — narrow with a more specific description or a date / amount / currency filter. Only the
@@ -92,6 +110,8 @@ type Args = {
   new_currency?: string;
   new_category?: string;
   new_date?: string;
+  new_paid_by?: string;
+  new_split_with?: string[];
 };
 
 /** od+oi replacement for an existing key; oi-only insert when the key is absent. */
@@ -105,6 +125,7 @@ function buildEditOps(
   expense: Expense,
   index: number,
   args: Args,
+  people: { payer?: Contributor; split?: Contributor[] } = {},
 ): { ops: Json0Op[]; changes: string[] } {
   const base = ["itinerary", "budget", "expenses", index];
   const ops: Json0Op[] = [];
@@ -151,6 +172,22 @@ function buildEditOps(
     }
   }
 
+  if (people.payer && people.payer.id !== expense.paidByUserId) {
+    ops.push(replaceField([...base, "paidByUserId"], expense.paidByUserId, people.payer.id));
+    ops.push(replaceField([...base, "paidByUser"], expense.paidByUser, budgetUser(people.payer)));
+    changes.push(`paid by → ${memberLabel(people.payer)}`);
+  }
+
+  if (people.split) {
+    const next = { type: "individuals", users: people.split.map(budgetUser) };
+    ops.push(replaceField([...base, "splitWith"], expense.splitWith, next));
+    changes.push(
+      people.split.length > 0
+        ? `split with → ${people.split.map(memberLabel).join(", ")}`
+        : "no longer split",
+    );
+  }
+
   return { ops, changes };
 }
 
@@ -164,10 +201,12 @@ export async function editExpense(
       args.new_amount !== undefined ||
       args.new_currency !== undefined ||
       args.new_category !== undefined ||
-      args.new_date !== undefined;
+      args.new_date !== undefined ||
+      args.new_paid_by !== undefined ||
+      args.new_split_with !== undefined;
     if (!hasNewValue) {
       throw new WanderlogValidationError(
-        "Nothing to edit — supply at least one of new_description, new_amount, new_currency, new_category, or new_date.",
+        "Nothing to edit — supply at least one of new_description, new_amount, new_currency, new_category, new_date, new_paid_by, or new_split_with.",
       );
     }
 
@@ -196,7 +235,13 @@ export async function editExpense(
         };
       }
       const { index, expense } = matches[0]!;
-      const { ops, changes } = buildEditOps(expense, index, args);
+      const people = {
+        payer: args.new_paid_by ? resolveMember(trip, args.new_paid_by, ctx.userId) : undefined,
+        split: args.new_split_with
+          ? resolveSplitWith(trip, args.new_split_with, ctx.userId)
+          : undefined,
+      };
+      const { ops, changes } = buildEditOps(expense, index, args, people);
       if (ops.length === 0) {
         return {
           response: {

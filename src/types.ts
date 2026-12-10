@@ -43,6 +43,8 @@ export type PlaceBlock = {
   startTime?: string;
   endTime?: string;
   imageKeys?: string[];
+  /** How you get to this place from the previous one; null means Wanderlog's default. */
+  travelMode?: string | null;
 };
 
 export type NoteBlock = {
@@ -69,12 +71,14 @@ export type ChecklistBlock = {
 };
 
 export type AirportEndpoint = {
+  type?: "depart" | "arrive";
   date?: string;
   time?: string;
   airport?: {
     name?: string;
     iata?: string;
     cityName?: string;
+    googlePlace?: Record<string, unknown>;
   };
 };
 
@@ -89,6 +93,9 @@ export type FlightBlock = {
   arrive?: AirportEndpoint;
   confirmationNumber?: string;
   travelerNames?: string[];
+  addedBy?: { type: string; userId: number };
+  text?: QuillDelta;
+  attachments?: unknown[];
 };
 
 /**
@@ -525,4 +532,53 @@ export type HotelSearchResult = {
   applied_filters: Record<string, unknown>;
   available_filters: HotelAvailableFilters;
   offers: HotelOffer[];
+};
+
+export type TripInvite = {
+  email?: string;
+  invitee?: string;
+  createdAt?: string;
+  [k: string]: unknown;
+};
+
+export type DistanceRoute = {
+  fromPlaceId: string;
+  toPlaceId: string;
+  travelMode: string;
+  route?: {
+    distance?: { value: number; text: string };
+    duration?: { value: number; text: string };
+  } | null;
+};
+
+export type DistanceInfo = Partial<Record<"driving" | "transit" | "walking", DistanceRoute | null>>;
+
+export type FlightAirport = {
+  iata?: string;
+  name?: string;
+  cityName?: string;
+  googlePlace?: Record<string, unknown>;
+};
+
+export type FlightEndpoint = {
+  type: "depart" | "arrive";
+  date?: string;
+  time?: string;
+  airport?: FlightAirport;
+};
+
+export type FlightStop = {
+  depart: FlightEndpoint;
+  arrive: FlightEndpoint;
+  [k: string]: unknown;
+};
+
+export type Airline = { iata: string; icao?: string; name: string; localizedName?: string };
+
+export type TripResources = {
+  /** Units of each currency per 1 USD. */
+  currencyRatesUSD?: Record<string, number>;
+  /** Keyed by JSON `[fromPlaceId, toPlaceId, mode]`. */
+  distancesBetweenPlaces?: Record<string, DistanceRoute>;
+  [k: string]: unknown;
 };

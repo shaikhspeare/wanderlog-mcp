@@ -217,7 +217,7 @@ describe("Mutation tools (live round-trip)", () => {
     expect(tripKey).toBeDefined();
     const added = await addPlace(ctx, {
       trip_key: tripKey!,
-      place: "Praça do Comércio",
+      place: "Mosteiro dos Jerónimos",
       section: "Sights",
       note: "Preserve this integration-test note",
       start_time: "11:00",
@@ -227,7 +227,7 @@ describe("Mutation tools (live round-trip)", () => {
 
     const moved = await movePlace(ctx, {
       trip_key: tripKey!,
-      place_ref: "Praça do Comércio",
+      place_ref: "Jerónimos",
       target_day: "day 2",
     });
     if (moved.isError) throw new Error(`move_place failed: ${moved.content[0]!.text}`);
@@ -236,15 +236,15 @@ describe("Mutation tools (live round-trip)", () => {
     const day2 = trip.itinerary.sections.find(
       (section) => section.mode === "dayPlan" && section.date === "2099-01-02",
     );
-    const praça = day2?.blocks.find(
-      (block) => isPlaceBlock(block) && /praça do comércio/i.test(block.place.name),
+    const jeronimos = day2?.blocks.find(
+      (block) => isPlaceBlock(block) && /jer[óo]nimos/i.test(block.place.name),
     );
-    expect(praça).toBeDefined();
-    if (praça && isPlaceBlock(praça)) {
-      expect(praça.startTime).toBe("11:00");
-      expect(praça.endTime).toBe("12:00");
+    expect(jeronimos).toBeDefined();
+    if (jeronimos && isPlaceBlock(jeronimos)) {
+      expect(jeronimos.startTime).toBe("11:00");
+      expect(jeronimos.endTime).toBe("12:00");
       expect(
-        praça.text?.ops?.some(
+        jeronimos.text?.ops?.some(
           (op) => typeof op.insert === "string" && op.insert.includes("integration-test note"),
         ),
       ).toBe(true);

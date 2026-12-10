@@ -15,7 +15,15 @@ Wanderlog has no public API. Everything here is the private web-client API, reve
 | Trips home | `GET /api/tripPlans/home` (`ownTripPlans`, `friendsPrivateSharedTripPlans`, `friendsTripPlans`) |
 | Trip with resources | `GET /api/tripPlans/{key}?clientSchemaVersion=2&registerView=true` |
 | Create trip | `POST /api/tripPlans` |
-| Delete trip (client only, no tool yet) | `DELETE /api/tripPlans/{key}` |
+| Delete trip (to trash) | `DELETE /api/tripPlans/{key}` → `{success:true}`. Afterwards `GET` answers HTTP 200 `{success:false, errTypes:["tripPlanNotFound"]}`. |
+| Restore trip | `POST /api/tripPlans/{key}/restore` body `{}` → `{success:true}` (the `/restore {keys}` variant was not needed). |
+| Copy trip | `POST /api/tripPlans/copy/{key}` body `{}` → `data:{key, viewKey, id, title:"Copy of …", createdSectionIds}`. Itinerary content is copied. |
+| Share link (view) | `POST /api/tripPlans/{key}/shareKey` body `{permissions:{showNotes, showReservations}}` → `data:"<viewKey>"`. One key per flag combination; `{showNotes:true, showReservations:false}` is the trip's default `viewKey`. `{canEdit, canView}` (DV) is rejected with `badShareKeyPermissions`. Anyone with `/view/<key>` can read the trip even when it is private. |
+| Pending invites | `GET /api/tripPlans/{key}/invites` → `data:[]` |
+| Expenses CSV | `GET /api/tripPlans/{key}/expensesAsCSV` → `text/csv`: `ID,Date,Expense,Amount,Currency,Category,Paid by,<one column per member>` |
+| Travel times | `GET /api/directions/allDistanceInfoForPlace/v2?data={"fromPlace":{"id":"<google place_id>"},"toPlace":{"id":"…"}}` → `data:{driving, transit, walking}`, each `{fromPlaceId, toPlaceId, travelMode, route:{distance:{value,text}, duration:{value,text}, polyline}}` or missing. `{placeId}` keys are rejected. The trip fetch's `resources.distancesBetweenPlaces` caches the same shape keyed by `JSON.stringify([from, to, mode])`. |
+| Flight schedule | `GET /api/flights/flightStops?airlineIata=VN&flightNumber=601&departDate=YYYY-MM-DD` → `data:[{depart:{type,date,time,airport:{iata,name,cityName,googlePlace}}, arrive:{…}}]`, one entry per leg. `GET /api/flights/allAirlines` → `data:[{iata, icao, name, localizedName}]`. |
+| Exchange rates | Trip fetch `resources.currencyRatesUSD`: units of each currency per 1 USD. |
 | Place autocomplete | `GET /api/placesAPI/autocomplete/v2?request={json}` |
 | Place details | `GET /api/placesAPI/getPlaceDetails/v2?placeId=&language=` |
 | Place photos | `POST /api/placePhotos/{placeId}` |
@@ -24,6 +32,15 @@ Wanderlog has no public API. Everything here is the private web-client API, reve
 | Guides | `GET /api/geo/geosWithGoodGuides`, `GET /api/tripPlans/browse/guides/{geoId}` |
 | Lodging search | `POST /api/lodging/searchLodgings` |
 | Session preference (currency) | `POST /api/sessionStore` |
+
+## Trip fields written over ShareDB (verified 2026-12-10)
+
+- `{"p":["title"],"od":old,"oi":new}` renames the trip.
+- `{"p":["privacy"],"od":old,"oi":v}` with `v` in `private`, `friends`, `public`. Any other value is rejected ("Unknown internal error").
+- `{"p":["itinerary","budget","amount"],"od":old,"oi":{"amount":n,"currencyCode":"THB"}}` sets the budget limit.
+- A flight block created by the web app: `{id, type:"flight", flightInfo:{airline:{iata,name}, number:<int>}, depart:{type:"depart",date,time,airport:{iata,name,cityName,googlePlace}}, arrive:{…}, addedBy, text, travelerNames:[], confirmationNumber:"", attachments:[]}`, in a section `{id, heading:"Flights", text, placeMarkerColor:"#3498db", placeMarkerIcon:"plane", type:"flights", mode:"placeList", blocks}` placed after `textOnly`/`attachments` and before hotels.
+- Expenses made in the web app put the payer in `splitWith.users` too: `{type:"individuals", users:[{type:"registered", id}]}`.
+- Many REST errors come back as HTTP 200 with `{success:false, messages, errTypes}`; check `success`.
 
 ## Candidate endpoints for missing features (NOT verified here)
 

@@ -84,7 +84,7 @@ describe("MCP stdio server (smoke)", () => {
     expect(p.pid).toBeDefined();
   });
 
-  it("responds to tools/list with all 37 tools", async () => {
+  it("responds to tools/list with all 55 tools", async () => {
     const p = startServer();
     await waitForReady(p);
     await initialize(p);
@@ -100,6 +100,7 @@ describe("MCP stdio server (smoke)", () => {
       "wanderlog_add_car_rental",
       "wanderlog_add_checklist",
       "wanderlog_add_expense",
+      "wanderlog_add_flight",
       "wanderlog_add_hotel",
       "wanderlog_add_journal",
       "wanderlog_add_note",
@@ -107,32 +108,49 @@ describe("MCP stdio server (smoke)", () => {
       "wanderlog_add_section",
       "wanderlog_add_transit",
       "wanderlog_annotate_place",
+      "wanderlog_backup_trip",
+      "wanderlog_copy_trip",
       "wanderlog_create_trip",
       "wanderlog_delete_section",
+      "wanderlog_delete_trip",
       "wanderlog_edit_expense",
       "wanderlog_edit_journal",
       "wanderlog_edit_note",
+      "wanderlog_export_expenses_csv",
+      "wanderlog_get_budget_summary",
       "wanderlog_get_guide",
+      "wanderlog_get_share_link",
+      "wanderlog_get_travel_times",
       "wanderlog_get_trip",
       "wanderlog_get_trip_forwarding_email",
       "wanderlog_get_trip_url",
+      "wanderlog_invite_collaborators",
+      "wanderlog_list_collaborators",
       "wanderlog_list_expenses",
       "wanderlog_list_journal",
       "wanderlog_list_trips",
       "wanderlog_move_block",
       "wanderlog_move_place",
+      "wanderlog_remove_booking",
+      "wanderlog_remove_collaborator",
       "wanderlog_remove_expense",
       "wanderlog_remove_journal",
       "wanderlog_remove_note",
       "wanderlog_remove_place",
+      "wanderlog_rename_day",
       "wanderlog_reorder_places",
       "wanderlog_reorder_sections",
-      "wanderlog_rename_day",
+      "wanderlog_restore_trip",
       "wanderlog_search_guides",
       "wanderlog_search_hotels",
       "wanderlog_search_places",
+      "wanderlog_set_budget",
       "wanderlog_set_checklist_item",
+      "wanderlog_update_flight",
+      "wanderlog_update_hotel",
       "wanderlog_update_section",
+      "wanderlog_update_transit",
+      "wanderlog_update_trip",
       "wanderlog_update_trip_dates",
     ]);
   });
