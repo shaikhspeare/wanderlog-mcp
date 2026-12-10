@@ -260,6 +260,23 @@ describe("booking references", () => {
     expect(resolveBookingRef(trip, "the train").kind).toBe("transit");
   });
 
+  it("keeps the train/bus/ferry subtype when resolving", () => {
+    expect(() => resolveBookingRef(trip, "the bus")).toThrow(/No transit/);
+    expect(resolveBookingRef(trip, "the train").block.type).toBe("train");
+  });
+
+  it("allows a local arrival time earlier than departure (time zones)", async () => {
+    const { ctx, submitted } = fakeCtx(trip);
+    const res = await updateFlight(ctx, {
+      trip_key: "k",
+      flight: "NH890",
+      arrive_date: "2025-11-13",
+      arrive_time: "10:00",
+    });
+    expect(res.isError).toBeUndefined();
+    expect(submitted).toHaveLength(1);
+  });
+
   it("lists what exists when nothing matches", () => {
     expect(() => resolveBookingRef(trip, "VN601")).toThrow(/NH890/);
   });
@@ -294,7 +311,7 @@ describe("booking references", () => {
     const res = await updateFlight(ctx, {
       trip_key: "k",
       flight: "NH890",
-      arrive_date: "2025-11-12",
+      arrive_date: "2025-11-10",
     });
     expect(res.isError).toBe(true);
     expect(submitted).toHaveLength(0);

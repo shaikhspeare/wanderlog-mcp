@@ -4,9 +4,15 @@ import { WanderlogValidationError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
 import { flightCode, resolveBookingRef } from "../resolvers/booking-ref.js";
 import type { FlightBlock } from "../types.js";
-import { notesOp, patchObject, sameList, setField } from "./bookings-shared.js";
+import {
+  notesOp,
+  patchObject,
+  sameList,
+  setField,
+  validateFlightDates,
+} from "./bookings-shared.js";
 import { errorResult, textResult, type ToolResult } from "./result.js";
-import { assertBlockAtPath, submitOp, validateChronology } from "./shared.js";
+import { assertBlockAtPath, submitOp } from "./shared.js";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "must be YYYY-MM-DD");
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "must be HH:mm");
@@ -62,7 +68,7 @@ export async function updateFlight(ctx: AppContext, args: Args): Promise<ToolRes
       const dt = args.depart_time ?? block.depart?.time;
       const ad = args.arrive_date ?? block.arrive?.date;
       const at = args.arrive_time ?? block.arrive?.time;
-      if (dd && dt && ad && at) validateChronology("depart", dd, dt, "arrive", ad, at);
+      if (dd && ad) validateFlightDates(dd, ad);
       else if (!dd)
         throw new WanderlogValidationError("The flight has no departure date; pass depart_date.");
 

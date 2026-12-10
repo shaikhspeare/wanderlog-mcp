@@ -1,3 +1,4 @@
+import { WanderlogValidationError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
 import type { QuillDelta } from "../types.js";
 import { buildNoteDelta, buildNoteReplaceDelta } from "./shared.js";
@@ -40,3 +41,18 @@ export function notesOp(base: Path, existing: QuillDelta | undefined, notes: str
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Flight times are local to each airport, so an arrival can read earlier than
+ * its departure (Tokyo 17:00 → Los Angeles 10:00 the same day). Only reject an
+ * arrival date more than a day before the departure date.
+ */
+export function validateFlightDates(departDate: string, arriveDate: string): void {
+  if (Date.parse(arriveDate) < Date.parse(departDate) - DAY_MS) {
+    throw new WanderlogValidationError(
+      `Arrival date ${arriveDate} is before departure date ${departDate}.`,
+    );
+  }
+}

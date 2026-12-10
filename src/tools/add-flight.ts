@@ -11,6 +11,7 @@ import type {
   Section,
   TripPlan,
 } from "../types.js";
+import { validateFlightDates } from "./bookings-shared.js";
 import { errorResult, textResult, type ToolResult } from "./result.js";
 import {
   buildNoteDelta,
@@ -19,7 +20,6 @@ import {
   isValidDate,
   requireUserId,
   submitOp,
-  validateChronology,
 } from "./shared.js";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "must be YYYY-MM-DD");
@@ -264,9 +264,7 @@ export async function addFlight(ctx: AppContext, args: Args): Promise<ToolResult
       };
       source = "details you gave";
     }
-    if (depart.time && arrive.time && arrive.date) {
-      validateChronology("depart", depart.date!, depart.time, "arrive", arrive.date, arrive.time);
-    }
+    if (arrive.date) validateFlightDates(depart.date!, arrive.date);
 
     const block = {
       id: generateBlockId(),

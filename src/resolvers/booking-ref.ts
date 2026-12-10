@@ -32,6 +32,14 @@ const KIND_WORDS: Record<BookingKind, string[]> = {
   transit: ["transit", "train", "bus", "ferry", "tau", "xe buyt", "pha"],
   rental_car: ["rental car", "car rental", "rental", "car", "thue xe", "xe thue"],
 };
+const TRANSIT_SUBTYPE_WORDS: Record<string, "train" | "bus" | "ferry"> = {
+  train: "train",
+  tau: "train",
+  bus: "bus",
+  "xe buyt": "bus",
+  ferry: "ferry",
+  pha: "ferry",
+};
 const FILLER = new Set(["the", "a", "my", "our", "booking", "reservation", "to", "from"]);
 
 export function fold(s: string): string {
@@ -147,9 +155,16 @@ export function listBookings(trip: TripPlan, kind?: BookingKind): BookingMatch[]
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-function stripKindWords(ref: string): { rest: string; kind?: BookingKind } {
+function stripKindWords(ref: string): {
+  rest: string;
+  kind?: BookingKind;
+  transitType?: "train" | "bus" | "ferry";
+} {
   let rest = ` ${ref} `;
   let kind: BookingKind | undefined;
+  const transitType = Object.entries(TRANSIT_SUBTYPE_WORDS).find(([word]) =>
+    rest.includes(` ${word} `),
+  )?.[1];
   for (const k of BOOKING_KINDS) {
     for (const word of [...KIND_WORDS[k]].sort((a, b) => b.length - a.length)) {
       if (rest.includes(` ${word} `)) {
@@ -158,7 +173,7 @@ function stripKindWords(ref: string): { rest: string; kind?: BookingKind } {
       }
     }
   }
-  return { rest: rest.trim(), kind };
+  return { rest: rest.trim(), kind, transitType };
 }
 
 /**
@@ -172,7 +187,10 @@ export function resolveBookingRef(trip: TripPlan, ref: string, kind?: BookingKin
   const stripped = stripKindWords(body);
   const wantedKind = kind ?? stripped.kind;
   const words = stripped.rest.split(" ").filter((w) => w && !FILLER.has(w));
-  const pool = listBookings(trip, wantedKind);
+  // "the bus" must not resolve to the trip's only train.
+  const pool = listBookings(trip, wantedKind).filter(
+    (b) => !stripped.transitType || b.kind !== "transit" || b.block.type === stripped.transitType,
+  );
   const compact = (s: string) => s.replace(/\s+/g, "");
   const candidates = pool.filter((b) =>
     words.every((w) => b.searchText.includes(w) || compact(b.searchText).includes(w)),
