@@ -12,21 +12,25 @@ This fork's board starts at upstream 0.3.2 (37 tools). Earlier upstream history 
 - ✅ `WANDERLOG_LANGUAGE` and a per-call `language` on `wanderlog_search_places`.
 - ✅ `docs/` tracked in git again; `api-reference.md` and this board recreated.
 
-## 📍 Phase F1: Live verification
+## ✅ Phase F1: Live verification
 
-- 📍 Run `npm run test:integration` and call every tool on a dedicated "TEST MCP" trip; record pass/fail here.
-- ⏸️ Verify open protocol questions: restore-trip endpoint, privacy enum values, how far `add_expense` goes.
+- ✅ `npm run test:integration` on 2026-12-10: 52/55, the 3 failures were test bugs (stale tool-name order, a test reusing a place an earlier test left behind). Fixed; now 61/61 with the F2 suite. All 37 tools called by hand on the "TEST MCP" trip pass.
+- ✅ Open protocol questions answered live (details in `api-reference.md`): restore is `POST /api/tripPlans/{key}/restore`; privacy accepts `private`, `friends`, `public` and the server rejects anything else; `add_expense` writes `paidByUserId`/`splitWith`.
+- ✅ Found while testing: `add_transit` pinned "… Station Food Court" instead of the station. Endpoint lookup now skips sub-venues the query did not ask for.
+- ⏸️ Places added by a common name ("Wat Pho") are stored under the official name ("Wat Phra Chetuphon …"), and later references by the common name fail. Remember the name the user typed.
 
-## ⏸️ Phase F2: Trip-level and bookings (P1)
+## ✅ Phase F2: Trip-level and bookings (P1)
 
-- ⏸️ `wanderlog_update_trip` (title, privacy)
-- ⏸️ `wanderlog_copy_trip`; `wanderlog_delete_trip` with explicit confirmation
-- ⏸️ `wanderlog_backup_trip` (JSON export of the full trip before big edits)
-- ⏸️ Collaborators: invite, list invites, remove, share link (view or edit)
-- ⏸️ `wanderlog_set_budget`; paid-by and split on expenses; `wanderlog_export_expenses_csv`; budget summary
-- ⏸️ `wanderlog_get_travel_times`
-- ⏸️ Flights: add, update, remove
-- ⏸️ Hotels and transit: update, remove
+- ✅ `wanderlog_update_trip` (title, privacy) via json0 `od/oi` on `title` and `privacy`.
+- ✅ `wanderlog_copy_trip`; `wanderlog_delete_trip` needs `confirm_title` and the owner, and writes a backup first; `wanderlog_restore_trip`.
+- ✅ `wanderlog_backup_trip` writes the full trip JSON to `WANDERLOG_BACKUP_DIR` (default `~/.wanderlog-mcp/backups/<userId>/`).
+- ✅ Collaborators: `wanderlog_list_collaborators`, `wanderlog_invite_collaborators` (≤10 emails per call), `wanderlog_remove_collaborator`, `wanderlog_get_share_link` (view with notes/reservations toggles, or edit).
+- ✅ `wanderlog_set_budget`; `paid_by`/`split_with` on add/edit expense; `wanderlog_export_expenses_csv`; `wanderlog_get_budget_summary` (currency conversion with Wanderlog's rates, settle-up).
+- ✅ `wanderlog_get_travel_times` (cached routes first, then `allDistanceInfoForPlace/v2`; flags legs that don't fit start/end times).
+- ✅ Flights: `wanderlog_add_flight` (schedule lookup via `flightStops`), `wanderlog_update_flight`; removal through `wanderlog_remove_booking`.
+- ✅ Hotels and transit: `wanderlog_update_hotel`, `wanderlog_update_transit`, `wanderlog_remove_booking` (also rental cars).
+- ⏸️ Not verified live: sending invites and removing a collaborator (the test account has no second user, and an invite emails a real person). Test with an address the user picks.
+- ⏸️ Rental car update (`update_car_rental`) — removal works through `wanderlog_remove_booking`.
 
 ## ⏸️ Phase F3: P2/P3
 
