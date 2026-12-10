@@ -113,6 +113,8 @@ import {
   reorderSectionsInputSchema,
 } from "./tools/reorder-sections.js";
 import { addTransit, addTransitDescription, addTransitInputSchema } from "./tools/add-transit.js";
+import { addFlight, addFlightDescription, addFlightInputSchema } from "./tools/add-flight.js";
+import { editFlight, editFlightDescription, editFlightInputSchema } from "./tools/edit-flight.js";
 import {
   addCarRental,
   addCarRentalDescription,
@@ -193,6 +195,8 @@ of places. A complete itinerary uses these building blocks:
      your own trips use wanderlog_get_trip.
   8. wanderlog_add_transit — ferry / bus / train legs between places (carrier, from/to, dates,
      times). wanderlog_add_car_rental — a rental car with pick-up and drop-off locations/times.
+     wanderlog_add_flight — a flight (airline, number, IATA airports, local dates/times);
+     wanderlog_edit_flight corrects an existing flight's times, airports, confirmation, or notes.
   9. wanderlog_move_place moves an existing place between a list and day without losing
      metadata; wanderlog_reorder_places changes its position within one container.
      wanderlog_reorder_sections changes the relative order of custom lists. Never guess when
@@ -649,6 +653,38 @@ export function buildServer(ctx: AppContext): McpServer {
       inputSchema: addCarRentalInputSchema,
     },
     requireAuth(ctx, async (args) => addCarRental(ctx, args as Parameters<typeof addCarRental>[1])),
+  );
+
+  server.registerTool(
+    "wanderlog_add_flight",
+    {
+      title: "Add a flight",
+      description: addFlightDescription,
+      inputSchema: addFlightInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    requireAuth(ctx, async (args) => addFlight(ctx, args as Parameters<typeof addFlight>[1])),
+  );
+
+  server.registerTool(
+    "wanderlog_edit_flight",
+    {
+      title: "Edit a flight",
+      description: editFlightDescription,
+      inputSchema: editFlightInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    requireAuth(ctx, async (args) => editFlight(ctx, args as Parameters<typeof editFlight>[1])),
   );
 
   return server;

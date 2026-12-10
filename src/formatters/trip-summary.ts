@@ -276,9 +276,11 @@ function formatFlightBlock(block: FlightBlock, format: ResponseFormat): string {
   const to = formatAirport(block.arrive);
   const departDate = block.depart?.date ?? "";
   const departTime = block.depart?.time ? ` ${block.depart.time}` : "";
+  const note = deltaToMarkdown(block.text).replace(/\s+/g, " ").trim();
 
   if (format === "concise") {
-    return `✈ ${flightLabel} · ${from} → ${to}${departDate ? ` · ${departDate}${departTime}` : ""}`;
+    const noteLine = note ? `\n    📝 ${note.length > 120 ? `${note.slice(0, 117)}…` : note}` : "";
+    return `✈ ${flightLabel} · ${from} → ${to}${departDate ? ` · ${departDate}${departTime}` : ""}${noteLine}`;
   }
   const parts = [
     `✈ ${flightLabel}`,
@@ -287,6 +289,7 @@ function formatFlightBlock(block: FlightBlock, format: ResponseFormat): string {
   ];
   if (block.confirmationNumber) parts.push(`conf. ${block.confirmationNumber}`);
   if (block.travelerNames?.length) parts.push(`pax: ${block.travelerNames.join(", ")}`);
+  if (note) parts.push(`📝 ${note}`);
   return parts.join(" · ");
 }
 

@@ -5,6 +5,7 @@ import type { Json0Op } from "../ot/apply.js";
 import { resolveDay } from "../resolvers/day.js";
 import { type DeltaOp, LINE_FORMATS, markdownToDelta } from "../rich-text.js";
 import type {
+  AirportEndpoint,
   Block,
   ChecklistItem,
   Geo,
@@ -486,10 +487,44 @@ export function buildRentalCarBlock(
   return block as unknown as Block;
 }
 
+export function buildFlightBlock(
+  userId: number,
+  args: {
+    airline: { iata?: string; name?: string };
+    number: number | string;
+    depart: AirportEndpoint;
+    arrive: AirportEndpoint;
+    confirmationNumber?: string;
+    travelerNames?: string[];
+    notes?: string;
+  },
+): Block {
+  const block: Record<string, unknown> = {
+    id: generateBlockId(),
+    type: "flight",
+    flightInfo: { airline: args.airline, number: args.number },
+    depart: args.depart,
+    arrive: args.arrive,
+    addedBy: { type: "user", userId },
+    text: buildNoteDelta(args.notes),
+    attachments: [],
+  };
+  if (args.confirmationNumber) block.confirmationNumber = args.confirmationNumber;
+  if (args.travelerNames && args.travelerNames.length > 0) {
+    block.travelerNames = args.travelerNames;
+  }
+  return block as unknown as Block;
+}
+
+type ReservationSectionType = "flights" | "transit" | "rentalCars";
+
 const TRANSIT_SECTION_META: Record<
-  "transit" | "rentalCars",
+  ReservationSectionType,
   { heading: string; placeMarkerIcon: string; placeMarkerColor: string }
 > = {
+  // Flights marker icon/color are not confirmed from a captured trip; airports
+  // render from the block, so these only matter if the UI reads them.
+  flights: { heading: "Flights", placeMarkerIcon: "plane", placeMarkerColor: "#3498db" },
   transit: { heading: "Transit", placeMarkerIcon: "subway", placeMarkerColor: "#17b978" },
   rentalCars: { heading: "Rental cars", placeMarkerIcon: "car", placeMarkerColor: "#38a4a6" },
 };
@@ -497,12 +532,14 @@ const TRANSIT_SECTION_META: Record<
 /**
  * Build a JSON0 `li` op that places `block` into the section of `sectionType`.
  * Appends to an existing section's blocks, or inserts a new section (block
- * embedded) at the end of itinerary.sections. Resolve-by-type keeps us safe
+ * embedded) at the end of itinerary.sections — except Flights, which Wanderlog
+ * lists near the top (after the leading Notes section), mirroring how
+ * add-hotel places "Hotels and lodging". Resolve-by-type keeps us safe
  * against unstable indices (invariant #6).
  */
 export function sectionInsertOp(
   trip: TripPlan,
-  sectionType: "transit" | "rentalCars",
+  sectionType: ReservationSectionType,
   block: Block,
 ): Json0Op {
   const sections = trip.itinerary.sections;
@@ -525,7 +562,8 @@ export function sectionInsertOp(
     placeMarkerIcon: meta.placeMarkerIcon,
     text: { ops: [{ insert: "\n" }] },
   };
-  return { p: ["itinerary", "sections", sections.length], li: section };
+  const insertAt = sectionType === "flights" ? Math.min(1, sections.length) : sections.length;
+  return { p: ["itinerary", "sections", insertAt], li: section };
 }
 
 export function validateChronology(
