@@ -46,6 +46,14 @@ describe("tool annotations", () => {
       "wanderlog_edit_note",
       "wanderlog_edit_expense",
       "wanderlog_edit_journal",
+      "wanderlog_delete_trip",
+      "wanderlog_remove_collaborator",
+      "wanderlog_remove_booking",
+      "wanderlog_update_trip",
+      "wanderlog_set_budget",
+      "wanderlog_update_flight",
+      "wanderlog_update_hotel",
+      "wanderlog_update_transit",
     ]) {
       expect(destructive.has(name), name).toBe(true);
     }

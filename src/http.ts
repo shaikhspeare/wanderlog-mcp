@@ -58,6 +58,7 @@ async function getOrCreateContext(cookieRaw: string): Promise<AppContext> {
         process.env.WANDERLOG_USER_AGENT ??
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
       language: parseLanguage(process.env.WANDERLOG_LANGUAGE),
+      backupDir: process.env.WANDERLOG_BACKUP_DIR || undefined,
     };
     const rest = new RestClient(config);
     const pool = new ShareDBPool(config);

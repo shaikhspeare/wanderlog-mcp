@@ -15,9 +15,26 @@ import type {
   TripPlan,
   TripPlanSummary,
   User,
+  TripInvite,
+  DistanceInfo,
+  FlightStop,
+  Airline,
+  TripResources,
 } from "../types.js";
 
-type Envelope<T> = { success?: boolean } & T;
+type Envelope<T> = { success?: boolean; messages?: string[]; errTypes?: string[] } & T;
+
+/**
+ * Wanderlog answers many application errors with HTTP 200 and
+ * `{success:false, messages, errTypes}`.
+ */
+function assertSuccess(env: Envelope<unknown>, action: string): void {
+  if (env.success !== false) return;
+  const reason = env.messages?.filter(Boolean).join(" ") || "no reason given";
+  const code = env.errTypes?.[0] ?? "request_failed";
+  if (code === "tripPlanNotFound") throw new WanderlogNotFoundError("Trip");
+  throw new WanderlogError(`${action} failed: ${reason}`, code);
+}
 
 const RATE_LIMIT_RETRY_DELAYS_MS = [2_000, 4_000, 8_000];
 const MAX_RETRY_AFTER_MS = 30_000;
@@ -50,7 +67,7 @@ export class RestClient {
   private async request<T>(
     method: string,
     path: string,
-    opts: { body?: unknown } = {},
+    opts: { body?: unknown; text?: boolean } = {},
   ): Promise<T> {
     const url = `${this.config.baseUrl}${path}`;
     const init: Parameters<typeof fetch>[1] = {
@@ -102,6 +119,7 @@ export class RestClient {
       );
     }
 
+    if (opts.text) return (await response.text()) as T;
     try {
       return (await response.json()) as T;
     } catch (err) {
@@ -201,7 +219,10 @@ export class RestClient {
     }
   }
 
-  async getPlaceDetails(placeId: string, language = this.config.language ?? "en"): Promise<PlaceData> {
+  async getPlaceDetails(
+    placeId: string,
+    language = this.config.language ?? "en",
+  ): Promise<PlaceData> {
     const env = await this.request<Envelope<{ data?: PlaceData }>>(
       "GET",
       `/api/placesAPI/getPlaceDetails/v2?placeId=${encodeURIComponent(placeId)}&language=${language}`,
@@ -396,6 +417,128 @@ export class RestClient {
     await this.request<Envelope<unknown>>("POST", "/api/sessionStore", {
       body: { key: "currencyPreference", value: currency },
     });
+  }
+
+  async copyTrip(
+    tripKey: string,
+  ): Promise<{ key: string; viewKey: string; id: number; title: string }> {
+    const env = await this.request<
+      Envelope<{ data?: { key: string; viewKey: string; id: number; title: string } }>
+    >("POST", `/api/tripPlans/copy/${encodeURIComponent(tripKey)}`, { body: {} });
+    assertSuccess(env, "Copying the trip");
+    if (!env.data?.key) throw new WanderlogError("Trip copy returned no data", "copy_failed");
+    return env.data;
+  }
+
+  async restoreTrip(tripKey: string): Promise<void> {
+    const env = await this.request<Envelope<{}>>(
+      "POST",
+      `/api/tripPlans/${encodeURIComponent(tripKey)}/restore`,
+      { body: {} },
+    );
+    assertSuccess(env, "Restoring the trip");
+  }
+
+  /**
+   * Returns a read-only share key. Wanderlog keeps one key per permission
+   * combination, so repeated calls with the same flags return the same key.
+   */
+  async getViewShareKey(
+    tripKey: string,
+    permissions: { showNotes: boolean; showReservations: boolean },
+  ): Promise<string> {
+    const env = await this.request<Envelope<{ data?: string }>>(
+      "POST",
+      `/api/tripPlans/${encodeURIComponent(tripKey)}/shareKey`,
+      { body: { permissions } },
+    );
+    assertSuccess(env, "Creating the share link");
+    if (typeof env.data !== "string" || !env.data) {
+      throw new WanderlogError("Share link request returned no key", "share_key_failed");
+    }
+    return env.data;
+  }
+
+  async listInvites(tripKey: string): Promise<TripInvite[]> {
+    const env = await this.request<Envelope<{ data?: TripInvite[] }>>(
+      "GET",
+      `/api/tripPlans/${encodeURIComponent(tripKey)}/invites`,
+    );
+    assertSuccess(env, "Listing invites");
+    return Array.isArray(env.data) ? env.data : [];
+  }
+
+  async sendInvites(tripKey: string, emails: string[], message: string): Promise<void> {
+    const env = await this.request<Envelope<{}>>(
+      "POST",
+      `/api/tripPlans/${encodeURIComponent(tripKey)}/invite`,
+      { body: { invitees: emails, message } },
+    );
+    assertSuccess(env, "Sending invites");
+  }
+
+  async removeCollaborator(tripKey: string, userId: number): Promise<void> {
+    const env = await this.request<Envelope<{}>>(
+      "DELETE",
+      `/api/tripPlans/${encodeURIComponent(tripKey)}/collaborator`,
+      { body: { userId } },
+    );
+    assertSuccess(env, "Removing the collaborator");
+  }
+
+  async getExpensesCsv(tripKey: string): Promise<string> {
+    return this.request<string>(
+      "GET",
+      `/api/tripPlans/${encodeURIComponent(tripKey)}/expensesAsCSV`,
+      { text: true },
+    );
+  }
+
+  /** The side data the trip page loads with a trip: exchange rates and cached routes. */
+  async getTripResources(tripKey: string): Promise<TripResources> {
+    const env = await this.request<Envelope<{ resources?: TripResources }>>(
+      "GET",
+      `/api/tripPlans/${encodeURIComponent(tripKey)}?clientSchemaVersion=2`,
+    );
+    assertSuccess(env, "Loading the trip");
+    return env.resources ?? {};
+  }
+
+  /** Driving, transit and walking routes between two Google places. */
+  async getDistanceInfo(fromPlaceId: string, toPlaceId: string): Promise<DistanceInfo> {
+    const data = JSON.stringify({ fromPlace: { id: fromPlaceId }, toPlace: { id: toPlaceId } });
+    const env = await this.request<Envelope<{ data?: DistanceInfo }>>(
+      "GET",
+      `/api/directions/allDistanceInfoForPlace/v2?data=${encodeURIComponent(data)}`,
+    );
+    assertSuccess(env, "Looking up travel times");
+    return env.data ?? {};
+  }
+
+  async getFlightStops(args: {
+    airlineIata: string;
+    flightNumber: number;
+    departDate: string;
+  }): Promise<FlightStop[]> {
+    const qs = new URLSearchParams({
+      airlineIata: args.airlineIata,
+      flightNumber: String(args.flightNumber),
+      departDate: args.departDate,
+    });
+    const env = await this.request<Envelope<{ data?: FlightStop[] }>>(
+      "GET",
+      `/api/flights/flightStops?${qs.toString()}`,
+    );
+    if (env.success === false) return [];
+    return Array.isArray(env.data) ? env.data : [];
+  }
+
+  async listAirlines(): Promise<Airline[]> {
+    const env = await this.request<Envelope<{ data?: Airline[] }>>(
+      "GET",
+      "/api/flights/allAirlines",
+    );
+    return Array.isArray(env.data) ? env.data : [];
   }
 
   async deleteTrip(tripKey: string): Promise<void> {

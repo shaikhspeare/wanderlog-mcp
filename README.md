@@ -18,6 +18,13 @@ The agent calls the tools, interleaves places and notes for each day, adds hotel
 
 ## What's New (Unreleased)
 
+- Trip-level tools: `wanderlog_update_trip` (title, privacy), `wanderlog_copy_trip`, `wanderlog_backup_trip` (JSON file), `wanderlog_delete_trip` (title confirmation plus automatic backup) and `wanderlog_restore_trip`.
+- Sharing: `wanderlog_get_share_link` (view link with or without notes and reservations, or the edit link), `wanderlog_list_collaborators`, `wanderlog_invite_collaborators`, `wanderlog_remove_collaborator`.
+- Budget: `wanderlog_set_budget`, payer and split on `wanderlog_add_expense` / `wanderlog_edit_expense`, `wanderlog_get_budget_summary` (by category, day and payer, with who owes whom), `wanderlog_export_expenses_csv`.
+- `wanderlog_get_travel_times` — driving, walking and transit times between a day's places, checked against their start and end times.
+- Flights and bookings: `wanderlog_add_flight` (fills airports and times from the flight schedule), `wanderlog_update_flight`, `wanderlog_update_hotel`, `wanderlog_update_transit`, `wanderlog_remove_booking`.
+- Transit endpoints no longer resolve to a venue inside a station (e.g. "… Station Food Court") when the station itself is in the results.
+
 - Place and custom-list ordering tools support explicit 1-based positions with safe boundary validation.
 - `wanderlog_move_place` moves an existing place between custom lists and itinerary days while preserving its complete metadata.
 - Custom-list lifecycle operations now reject duplicate or ambiguous section headings instead of silently changing the first match.
@@ -136,6 +143,24 @@ and a ryokan in Shinjuku."
 | `wanderlog_add_journal`               | Add a journal stop: a place + date/time + text entry                                              |
 | `wanderlog_edit_journal`              | Edit a journal stop's title, text, or date/time (or the journal summary)                          |
 | `wanderlog_remove_journal`            | Remove a journal stop by title (with an optional date filter)                                     |
+| `wanderlog_update_trip`               | Rename a trip or change its privacy (private / friends / public)                                  |
+| `wanderlog_copy_trip`                 | Duplicate a trip inside Wanderlog                                                                 |
+| `wanderlog_backup_trip`               | Save a full JSON snapshot of a trip to a local file                                               |
+| `wanderlog_delete_trip`               | Move one of your trips to trash, after title confirmation and an automatic backup                 |
+| `wanderlog_restore_trip`              | Bring a deleted trip back from trash                                                              |
+| `wanderlog_get_share_link`            | View-only link (notes/reservations optional) or the edit link                                     |
+| `wanderlog_list_collaborators`        | List the owner, collaborators and pending invites                                                 |
+| `wanderlog_invite_collaborators`      | Email edit invites (up to 10 per call)                                                            |
+| `wanderlog_remove_collaborator`       | Remove a collaborator's edit access                                                               |
+| `wanderlog_set_budget`                | Set the trip's budget limit and currency                                                          |
+| `wanderlog_get_budget_summary`        | Spending vs. limit, by category/day/payer, and who owes whom                                      |
+| `wanderlog_export_expenses_csv`       | Export expenses as CSV (Wanderlog's own export)                                                   |
+| `wanderlog_get_travel_times`          | Travel times between a day's places, flagged when they don't fit the schedule                     |
+| `wanderlog_add_flight`                | Add a flight; airports and times come from the published schedule                                 |
+| `wanderlog_update_flight`             | Change a flight's dates, times, booking reference, passengers or notes                            |
+| `wanderlog_update_hotel`              | Change a hotel's check-in/out, confirmation number, guests or notes                               |
+| `wanderlog_update_transit`            | Change a train/bus/ferry leg's operator, stations, times, reference or notes                      |
+| `wanderlog_remove_booking`            | Remove a flight, hotel, transit leg or rental car                                                 |
 
 ### Managing custom lists
 

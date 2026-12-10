@@ -7,6 +7,8 @@ export type Config = {
   userAgent: string;
   defaultCurrency?: string;
   language?: string;
+  /** Where wanderlog_backup_trip and wanderlog_delete_trip write JSON backups. */
+  backupDir?: string;
 };
 
 const DEFAULT_USER_AGENT =
@@ -73,5 +75,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     userAgent: env.WANDERLOG_USER_AGENT ?? DEFAULT_USER_AGENT,
     defaultCurrency: env.WANDERLOG_DEFAULT_CURRENCY,
     language: parseLanguage(env.WANDERLOG_LANGUAGE),
+    backupDir: env.WANDERLOG_BACKUP_DIR || undefined,
   };
 }

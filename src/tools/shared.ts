@@ -587,7 +587,39 @@ export async function resolveEndpointPlace(
       "Try a more specific name or check the spelling.",
     );
   }
-  return ctx.rest.getPlaceDetails(predictions[0]!.place_id);
+  return ctx.rest.getPlaceDetails(pickEndpointPrediction(predictions, query).place_id);
+}
+
+// Autocomplete often ranks a venue inside a station ("… Station Food Court") above the
+// station itself, and add_transit then pinned the food court.
+const SUB_VENUE_WORDS = [
+  "food court",
+  "restaurant",
+  "cafe",
+  "café",
+  "coffee",
+  "shop",
+  "store",
+  "market",
+  "mall",
+  "parking",
+  "car park",
+  "toilet",
+  "atm",
+  "hotel",
+  "lounge",
+  "pharmacy",
+];
+
+export function pickEndpointPrediction<
+  T extends { description: string; structured_formatting?: { main_text?: string } },
+>(predictions: T[], query: string): T {
+  const q = query.toLowerCase();
+  const isSubVenue = (p: T) => {
+    const name = (p.structured_formatting?.main_text ?? p.description).toLowerCase();
+    return SUB_VENUE_WORDS.some((w) => name.includes(w) && !q.includes(w));
+  };
+  return predictions.find((p) => !isSubVenue(p)) ?? predictions[0]!;
 }
 
 /** Build a checklist block with pre-populated items. */
