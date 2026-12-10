@@ -65,9 +65,7 @@ export async function updateFlight(ctx: AppContext, args: Args): Promise<ToolRes
       const depart = block.depart as Record<string, unknown> | undefined;
       const arrive = block.arrive as Record<string, unknown> | undefined;
       const dd = args.depart_date ?? block.depart?.date;
-      const dt = args.depart_time ?? block.depart?.time;
       const ad = args.arrive_date ?? block.arrive?.date;
-      const at = args.arrive_time ?? block.arrive?.time;
       if (dd && ad) validateFlightDates(dd, ad);
       else if (!dd)
         throw new WanderlogValidationError("The flight has no departure date; pass depart_date.");
