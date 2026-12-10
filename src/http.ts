@@ -77,25 +77,15 @@ async function getOrCreateContext(cookieRaw: string): Promise<AppContext> {
   }
 }
 
-// --- extract cookie from Authorization header or query param ---
+// --- extract cookie from the Authorization header ---
 
-function extractCookie(req: {
-  headers: Record<string, string | undefined>;
-  url?: string;
-}): string | null {
+function extractCookie(req: { headers: Record<string, string | undefined> }): string | null {
   const auth = req.headers.authorization;
   if (auth) {
     const match = auth.match(/^Bearer\s+(.+)$/i);
     if (match?.[1]) return match[1];
   }
-
-  // Fall back to ?token= query parameter (for clients without Bearer support)
-  if (req.url) {
-    const url = new URL(req.url, "http://localhost");
-    const token = url.searchParams.get("token");
-    if (token) return token;
-  }
-
+  // No ?token= fallback: a cookie in the URL ends up in access logs, proxies and browser history.
   return null;
 }
 
