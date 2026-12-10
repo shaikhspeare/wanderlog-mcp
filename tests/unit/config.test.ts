@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadConfig, normalizeCookie } from "../../src/config.ts";
+import { loadConfig, normalizeCookie, parseLanguage } from "../../src/config.ts";
 import { WanderlogValidationError } from "../../src/errors.ts";
 
 describe("normalizeCookie", () => {
@@ -61,5 +61,18 @@ describe("loadConfig", () => {
     } as NodeJS.ProcessEnv);
 
     expect(config.baseUrl).toBe("https://staging.wanderlog.com");
+  });
+});
+
+describe("parseLanguage", () => {
+  it("accepts language codes and ignores blanks", () => {
+    expect(parseLanguage("th")).toBe("th");
+    expect(parseLanguage("zh-TW")).toBe("zh-TW");
+    expect(parseLanguage("  ")).toBeUndefined();
+    expect(parseLanguage(undefined)).toBeUndefined();
+  });
+
+  it("rejects values that are not language codes", () => {
+    expect(() => parseLanguage("thai please")).toThrow();
   });
 });

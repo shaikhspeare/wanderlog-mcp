@@ -169,7 +169,7 @@ export class RestClient {
       sessiontoken: args.sessionToken,
       location: args.location,
       radius: args.radius,
-      language: args.language ?? "en",
+      language: args.language ?? this.config.language ?? "en",
     };
     const qs = `request=${encodeURIComponent(JSON.stringify(request))}`;
     const env = await this.request<Envelope<{ data?: PlaceSuggestion[] }>>(
@@ -201,7 +201,7 @@ export class RestClient {
     }
   }
 
-  async getPlaceDetails(placeId: string, language = "en"): Promise<PlaceData> {
+  async getPlaceDetails(placeId: string, language = this.config.language ?? "en"): Promise<PlaceData> {
     const env = await this.request<Envelope<{ data?: PlaceData }>>(
       "GET",
       `/api/placesAPI/getPlaceDetails/v2?placeId=${encodeURIComponent(placeId)}&language=${language}`,
@@ -383,7 +383,7 @@ export class RestClient {
         privacy: args.privacy ?? "private",
         isMapEmbed: false,
         title: args.title ?? null,
-        language: "en",
+        language: this.config.language ?? "en",
       },
     });
     if (!env.data) {

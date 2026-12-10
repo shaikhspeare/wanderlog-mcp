@@ -23,6 +23,13 @@ export const searchPlacesInputSchema = {
     .describe(
       "Output verbosity. 'concise' lists name + description only; 'detailed' adds the Google place_id needed for downstream tool calls.",
     ),
+  language: z
+    .string()
+    .regex(/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/)
+    .optional()
+    .describe(
+      "Language code for result names, e.g. 'th' to find Thai temples by their Thai names. Defaults to WANDERLOG_LANGUAGE or 'en'.",
+    ),
 };
 
 export const searchPlacesDescription = `
@@ -40,6 +47,7 @@ type Args = {
   trip_key: string;
   query: string;
   response_format?: "concise" | "detailed";
+  language?: string;
 };
 
 export async function searchPlaces(
@@ -62,6 +70,7 @@ export async function searchPlaces(
       sessionToken: crypto.randomUUID(),
       location: { latitude: center.lat, longitude: center.lng },
       radius: 15000,
+      language: args.language,
     });
 
     if (predictions.length === 0) {

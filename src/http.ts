@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js";
-import { normalizeCookie, type Config } from "./config.js";
+import { normalizeCookie, parseLanguage, type Config } from "./config.js";
 import { RestClient } from "./transport/rest.js";
 import { ShareDBPool } from "./transport/sharedb.js";
 import { TripCache } from "./cache/trip-cache.js";
@@ -57,6 +57,7 @@ async function getOrCreateContext(cookieRaw: string): Promise<AppContext> {
       userAgent:
         process.env.WANDERLOG_USER_AGENT ??
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
+      language: parseLanguage(process.env.WANDERLOG_LANGUAGE),
     };
     const rest = new RestClient(config);
     const pool = new ShareDBPool(config);

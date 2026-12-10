@@ -6,6 +6,7 @@ export type Config = {
   wsBaseUrl: string;
   userAgent: string;
   defaultCurrency?: string;
+  language?: string;
 };
 
 const DEFAULT_USER_AGENT =
@@ -44,6 +45,18 @@ export function normalizeCookie(raw: string): string {
   );
 }
 
+export function parseLanguage(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  if (!/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(trimmed)) {
+    throw new WanderlogValidationError(
+      `WANDERLOG_LANGUAGE "${trimmed}" is not a language code`,
+      "Use a code such as en, th or vi.",
+    );
+  }
+  return trimmed;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const raw = env.WANDERLOG_COOKIE;
   if (!raw) {
@@ -59,5 +72,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     wsBaseUrl: env.WANDERLOG_WS_BASE_URL ?? "wss://wanderlog.com",
     userAgent: env.WANDERLOG_USER_AGENT ?? DEFAULT_USER_AGENT,
     defaultCurrency: env.WANDERLOG_DEFAULT_CURRENCY,
+    language: parseLanguage(env.WANDERLOG_LANGUAGE),
   };
 }
