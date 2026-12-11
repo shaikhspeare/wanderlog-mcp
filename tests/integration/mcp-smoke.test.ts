@@ -84,7 +84,7 @@ describe("MCP stdio server (smoke)", () => {
     expect(p.pid).toBeDefined();
   });
 
-  it("responds to tools/list with all 37 tools", async () => {
+  it("responds to tools/list with all 39 tools", async () => {
     const p = startServer();
     await waitForReady(p);
     await initialize(p);
@@ -109,6 +109,7 @@ describe("MCP stdio server (smoke)", () => {
       "wanderlog_annotate_place",
       "wanderlog_create_trip",
       "wanderlog_delete_section",
+      "wanderlog_delete_trip",
       "wanderlog_edit_expense",
       "wanderlog_edit_journal",
       "wanderlog_edit_note",
@@ -125,13 +126,14 @@ describe("MCP stdio server (smoke)", () => {
       "wanderlog_remove_journal",
       "wanderlog_remove_note",
       "wanderlog_remove_place",
+      "wanderlog_rename_day",
       "wanderlog_reorder_places",
       "wanderlog_reorder_sections",
-      "wanderlog_rename_day",
       "wanderlog_search_guides",
       "wanderlog_search_hotels",
       "wanderlog_search_places",
       "wanderlog_set_checklist_item",
+      "wanderlog_sort_day",
       "wanderlog_update_section",
       "wanderlog_update_trip_dates",
     ]);
