@@ -108,6 +108,7 @@ and a ryokan in Shinjuku."
 | `wanderlog_get_guide`                 | Read the full content of a public Wanderlog guide (sections, places, notes)                       |
 | `wanderlog_search_hotels`             | Search Wanderlog's hotel aggregator (airbnb/expedia/google/kayak) with per-vendor deal comparison |
 | `wanderlog_create_trip`               | Create a new trip with destination + date range                                                   |
+| `wanderlog_delete_trip`               | Permanently delete a trip; requires its exact title as confirmation                               |
 | `wanderlog_add_place`                 | Add a place to a specific day or general list                                                     |
 | `wanderlog_add_note`                  | Add a note (transit tips, booking info, local advice)                                             |
 | `wanderlog_edit_note`                 | Find-and-replace text in notes, place annotations, and checklists                                 |
@@ -127,6 +128,7 @@ and a ryokan in Shinjuku."
 | `wanderlog_move_place`                | Move an existing place to another undated list or itinerary day, preserving its metadata          |
 | `wanderlog_reorder_places`            | Reorder places within one list or itinerary day using explicit 1-based positions                  |
 | `wanderlog_reorder_sections`          | Reorder custom lists using 1-based positions                                                      |
+| `wanderlog_sort_day`                  | Sort a day's timed stops by start time; notes and untimed blocks stay where they are              |
 | `wanderlog_update_trip_dates`         | Change a trip's date range                                                                        |
 | `wanderlog_rename_day`                | Rename a day's heading (e.g. `"Barcelona"` → `"Arrival — Feria de Abril"`)                        |
 | `wanderlog_add_section`               | Create a uniquely named custom list, optionally after another section                             |

@@ -112,6 +112,8 @@ import {
   reorderSectionsDescription,
   reorderSectionsInputSchema,
 } from "./tools/reorder-sections.js";
+import { sortDay, sortDayDescription, sortDayInputSchema } from "./tools/sort-day.js";
+import { deleteTrip, deleteTripDescription, deleteTripInputSchema } from "./tools/delete-trip.js";
 import { addTransit, addTransitDescription, addTransitInputSchema } from "./tools/add-transit.js";
 import {
   addCarRental,
@@ -315,6 +317,22 @@ export function buildServer(ctx: AppContext): McpServer {
       inputSchema: createTripInputSchema,
     },
     requireAuth(ctx, async (args) => createTrip(ctx, args as Parameters<typeof createTrip>[1])),
+  );
+
+  server.registerTool(
+    "wanderlog_delete_trip",
+    {
+      title: "Permanently delete a Wanderlog trip",
+      description: deleteTripDescription,
+      inputSchema: deleteTripInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    requireAuth(ctx, async (args) => deleteTrip(ctx, args as Parameters<typeof deleteTrip>[1])),
   );
 
   server.registerTool(
@@ -629,6 +647,22 @@ export function buildServer(ctx: AppContext): McpServer {
     requireAuth(ctx, async (args) =>
       reorderSections(ctx, args as Parameters<typeof reorderSections>[1]),
     ),
+  );
+
+  server.registerTool(
+    "wanderlog_sort_day",
+    {
+      title: "Sort a day's timed stops chronologically",
+      description: sortDayDescription,
+      inputSchema: sortDayInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    requireAuth(ctx, async (args) => sortDay(ctx, args as Parameters<typeof sortDay>[1])),
   );
 
   server.registerTool(
