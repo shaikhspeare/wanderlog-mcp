@@ -90,10 +90,6 @@ export class ShareDBClient extends EventEmitter {
     return this._version;
   }
 
-  get currentSnapshot(): TripPlan | undefined {
-    return this.snapshot;
-  }
-
   get isSubscribed(): boolean {
     return this.subscribed;
   }
