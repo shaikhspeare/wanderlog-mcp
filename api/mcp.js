@@ -13,23 +13,41 @@ export default async function handler(req, res) {
   const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
   const tok = bearer && unseal("access", bearer);
   const challenge = (error) => {
-    res.setHeader("WWW-Authenticate", `Bearer resource_metadata="${baseUrl(req)}/.well-known/oauth-protected-resource"${error ? `, error="${error}"` : ""}`);
+    res.setHeader(
+      "WWW-Authenticate",
+      `Bearer resource_metadata="${baseUrl(req)}/.well-known/oauth-protected-resource"${error ? `, error="${error}"` : ""}`,
+    );
     return res.status(401).json({ error: error ?? "unauthorized" });
   };
   if (!tok) return challenge(bearer ? "invalid_token" : null);
   if (req.method !== "POST") return res.status(405).setHeader("Allow", "POST").end();
 
   // ponytail: fresh clients per request rather than sharing WebSockets across frozen serverless invocations.
-  const config = { cookieHeader: normalizeCookie(tok.sid), baseUrl: "https://wanderlog.com", wsBaseUrl: "wss://wanderlog.com", userAgent: UA };
+  const config = {
+    cookieHeader: normalizeCookie(tok.sid),
+    baseUrl: "https://wanderlog.com",
+    wsBaseUrl: "wss://wanderlog.com",
+    userAgent: UA,
+  };
   const rest = new RestClient(config);
   // A logged-out Wanderlog session reads as an empty anonymous account, so check it and send the app back to sign-in.
   const me = await rest.getUser().catch(() => null);
   if (me?.id !== tok.uid) return challenge("invalid_token");
   const pool = new ShareDBPool(config);
-  const ctx = { config, rest, pool, tripCache: new TripCache(rest, pool), userId: tok.uid, authenticated: true };
+  const ctx = {
+    config,
+    rest,
+    pool,
+    tripCache: new TripCache(rest, pool),
+    userId: tok.uid,
+    authenticated: true,
+  };
 
   const server = buildServer(ctx);
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+  });
   res.on("close", () => {
     transport.close();
     server.close();

@@ -4,7 +4,13 @@ export default function handler(req, res) {
   if (cors(req, res)) return;
   const b = baseUrl(req);
   if (req.query.kind === "resource") {
-    return res.json({ resource: `${b}/mcp`, authorization_servers: [b], bearer_methods_supported: ["header"], scopes_supported: [SCOPE], resource_name: "Wanderlog" });
+    return res.json({
+      resource: `${b}/mcp`,
+      authorization_servers: [b],
+      bearer_methods_supported: ["header"],
+      scopes_supported: [SCOPE],
+      resource_name: "Wanderlog",
+    });
   }
   res.json({
     issuer: b,

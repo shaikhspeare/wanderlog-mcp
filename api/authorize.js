@@ -2,7 +2,11 @@
 import { okRedirect, resolveClient, seal, unseal } from "../lib/auth.js";
 import { loginWithAppLink, loginWithPassword } from "../lib/wanderlog-login.js";
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const esc = (s) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
 
 function page(res, status, { clientName, reqBlob, error, email, mode, fatal }) {
   const form = fatal
@@ -30,7 +34,10 @@ function page(res, status, { clientName, reqBlob, error, email, mode, fatal }) {
     <p class="small">That link logs anyone into your Wanderlog for a while, so only paste it here.</p>
   </form>
   <p class="small">Your password or link is used once to log in to Wanderlog and isn't stored. ${esc(clientName)} gets a token that only works for your own trips.</p>`;
-  res.status(status).setHeader("Content-Type", "text/html; charset=utf-8").setHeader("Cache-Control", "no-store").send(`<!doctype html>
+  res
+    .status(status)
+    .setHeader("Content-Type", "text/html; charset=utf-8")
+    .setHeader("Cache-Control", "no-store").send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Connect Wanderlog</title>
 <style>
@@ -68,26 +75,74 @@ export default async function handler(req, res) {
   if (req.method === "GET") {
     const q = req.query;
     const client = await resolveClient(q.client_id);
-    if (!client) return page(res, 400, { fatal: true, error: "This connection request came from an unknown app. Start again from ChatGPT or Claude." });
+    if (!client)
+      return page(res, 400, {
+        fatal: true,
+        error:
+          "This connection request came from an unknown app. Start again from ChatGPT or Claude.",
+      });
     if (!okRedirect(q.redirect_uri) || !client.redirectUris.includes(q.redirect_uri)) {
-      return page(res, 400, { fatal: true, error: "This connection request has an unexpected return address, so it was stopped." });
+      return page(res, 400, {
+        fatal: true,
+        error: "This connection request has an unexpected return address, so it was stopped.",
+      });
     }
-    if (q.response_type !== "code") return redirectWith(res, q.redirect_uri, { error: "unsupported_response_type", state: q.state });
+    if (q.response_type !== "code")
+      return redirectWith(res, q.redirect_uri, {
+        error: "unsupported_response_type",
+        state: q.state,
+      });
     if (!q.code_challenge || q.code_challenge_method !== "S256") {
-      return redirectWith(res, q.redirect_uri, { error: "invalid_request", error_description: "PKCE (S256) is required", state: q.state });
+      return redirectWith(res, q.redirect_uri, {
+        error: "invalid_request",
+        error_description: "PKCE (S256) is required",
+        state: q.state,
+      });
     }
-    const reqBlob = seal("authreq", { cid: q.client_id, ru: q.redirect_uri, st: q.state ?? null, cc: q.code_challenge, n: client.name }, 30 * 60);
+    const reqBlob = seal(
+      "authreq",
+      {
+        cid: q.client_id,
+        ru: q.redirect_uri,
+        st: q.state ?? null,
+        cc: q.code_challenge,
+        n: client.name,
+      },
+      30 * 60,
+    );
     return page(res, 200, { clientName: client.name, reqBlob });
   }
 
   if (req.method !== "POST") return res.status(405).setHeader("Allow", "GET, POST").end();
   const b = req.body ?? {};
   const ar = unseal("authreq", b.req);
-  if (!ar) return page(res, 400, { fatal: true, error: "This sign-in page expired. Start the connection again from ChatGPT or Claude." });
+  if (!ar)
+    return page(res, 400, {
+      fatal: true,
+      error: "This sign-in page expired. Start the connection again from ChatGPT or Claude.",
+    });
 
-  const result = b.mode === "link" ? await loginWithAppLink(b.link) : await loginWithPassword(b.email, b.password);
-  if (result.error) return page(res, 200, { clientName: ar.n, reqBlob: b.req, error: result.error, email: b.mode === "link" ? "" : b.email, mode: b.mode });
+  const result =
+    b.mode === "link"
+      ? await loginWithAppLink(b.link)
+      : await loginWithPassword(b.email, b.password);
+  if (result.error)
+    return page(res, 200, {
+      clientName: ar.n,
+      reqBlob: b.req,
+      error: result.error,
+      email: b.mode === "link" ? "" : b.email,
+      mode: b.mode,
+    });
 
-  const code = seal("code", { sid: result.sid, uid: result.user.id, cid: ar.cid, ru: ar.ru, cc: ar.cc }, 5 * 60);
-  redirectWith(res, ar.ru, { code, state: ar.st, iss: `https://${req.headers["x-forwarded-host"] ?? req.headers.host}` });
+  const code = seal(
+    "code",
+    { sid: result.sid, uid: result.user.id, cid: ar.cid, ru: ar.ru, cc: ar.cc },
+    5 * 60,
+  );
+  redirectWith(res, ar.ru, {
+    code,
+    state: ar.st,
+    iss: `https://${req.headers["x-forwarded-host"] ?? req.headers.host}`,
+  });
 }

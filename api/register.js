@@ -7,7 +7,10 @@ export default function handler(req, res) {
   const body = req.body ?? {};
   const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris.map(String) : [];
   if (!uris.length || !uris.every(okRedirect)) {
-    return res.status(400).json({ error: "invalid_redirect_uri", error_description: "redirect_uris must be https URLs (or http on localhost)." });
+    return res.status(400).json({
+      error: "invalid_redirect_uri",
+      error_description: "redirect_uris must be https URLs (or http on localhost).",
+    });
   }
   const name = String(body.client_name ?? "An AI app").slice(0, 80);
   res.status(201).json({
