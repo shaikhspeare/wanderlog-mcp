@@ -44,14 +44,7 @@ export default async function handler(req, res) {
   };
 
   const server = buildServer(ctx);
-  // OpenAI rejects tool descriptions over 1024 characters, and a single long one makes ChatGPT drop the whole app.
-  for (const tool of Object.values(server._registeredTools ?? {})) {
-    if (tool.description?.length > 1024) {
-      const cut = tool.description.slice(0, 1020);
-      const end = cut.lastIndexOf("\n");
-      tool.description = (end > 600 ? cut.slice(0, end) : cut).trimEnd() + " …";
-    }
-  }
+  forOpenAI(server);
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -69,4 +62,38 @@ export default async function handler(req, res) {
   });
   await server.connect(transport);
   await transport.handleRequest(req, res, req.body);
+}
+
+// ChatGPT validates the whole tool list and drops the app if any one tool fails, so adapt the
+// list on the way out: descriptions capped at 1024 characters, and tuple arrays (draft-07
+// `items: [..]`) turned into a plain item schema, keeping their fixed length.
+function forOpenAI(server) {
+  const handlers = server.server._requestHandlers;
+  const list = handlers?.get("tools/list");
+  if (!list) return;
+  handlers.set("tools/list", async (request, extra) => {
+    const result = await list(request, extra);
+    for (const tool of result.tools ?? []) {
+      if (tool.description?.length > 1024) {
+        const cut = tool.description.slice(0, 1020);
+        const end = cut.lastIndexOf("\n");
+        tool.description = (end > 600 ? cut.slice(0, end) : cut).trimEnd() + " …";
+      }
+      untuple(tool.inputSchema);
+    }
+    return result;
+  });
+}
+
+function untuple(node) {
+  if (Array.isArray(node)) return node.forEach(untuple);
+  if (!node || typeof node !== "object") return;
+  if (Array.isArray(node.items)) {
+    const [first] = node.items;
+    node.minItems ??= node.items.length;
+    node.maxItems ??= node.items.length;
+    node.items = first ?? {};
+    delete node.additionalItems;
+  }
+  Object.values(node).forEach(untuple);
 }
