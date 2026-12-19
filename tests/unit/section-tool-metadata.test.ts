@@ -52,7 +52,20 @@ describe("custom-section MCP tool metadata", () => {
     expect(byName.get("wanderlog_move_place")?.inputSchema.required).toEqual(
       expect.arrayContaining(["trip_key", "place_ref"]),
     );
-    for (const name of ["wanderlog_reorder_places", "wanderlog_reorder_sections"]) {
+    expect(byName.get("wanderlog_delete_trip")?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    });
+    expect(byName.get("wanderlog_delete_trip")?.inputSchema.required).toEqual(
+      expect.arrayContaining(["trip_key", "confirm_title"]),
+    );
+    for (const name of [
+      "wanderlog_reorder_places",
+      "wanderlog_reorder_sections",
+      "wanderlog_sort_day",
+    ]) {
       expect(byName.get(name)?.annotations).toMatchObject({
         readOnlyHint: false,
         destructiveHint: false,
