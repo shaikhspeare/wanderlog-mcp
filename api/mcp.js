@@ -44,9 +44,23 @@ export default async function handler(req, res) {
   };
 
   const server = buildServer(ctx);
+  // OpenAI rejects tool descriptions over 1024 characters, and a single long one makes ChatGPT drop the whole app.
+  for (const tool of Object.values(server._registeredTools ?? {})) {
+    if (tool.description?.length > 1024) {
+      const cut = tool.description.slice(0, 1020);
+      const end = cut.lastIndexOf("\n");
+      tool.description = (end > 600 ? cut.slice(0, end) : cut).trimEnd() + " …";
+    }
+  }
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
+  });
+  res.on("finish", () => {
+    if (res.statusCode >= 400)
+      console.log(
+        `mcp ${res.statusCode} ${req.body?.method ?? "?"} proto=${req.headers["mcp-protocol-version"] ?? "-"} accept=${req.headers.accept ?? "-"}`,
+      );
   });
   res.on("close", () => {
     transport.close();
