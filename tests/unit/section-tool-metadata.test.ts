@@ -61,4 +61,26 @@ describe("custom-section MCP tool metadata", () => {
       });
     }
   });
+
+  it("publishes flight tools with mutation annotations and required inputs", async () => {
+    const response = await client.listTools();
+    const byName = new Map(response.tools.map((tool) => [tool.name, tool]));
+
+    expect(byName.get("wanderlog_add_flight")?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    });
+    expect(byName.get("wanderlog_add_flight")?.inputSchema.required).toEqual(
+      expect.arrayContaining(["airline", "flight_number", "depart_airport", "arrive_time"]),
+    );
+    expect(byName.get("wanderlog_edit_flight")?.annotations).toMatchObject({
+      readOnlyHint: false,
+      idempotentHint: true,
+    });
+    expect(byName.get("wanderlog_edit_flight")?.inputSchema.required).toEqual([
+      "trip_key",
+      "flight",
+    ]);
+  });
 });
