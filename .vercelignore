@@ -1,0 +1,10 @@
+.env
+.env.*
+node_modules
+dist
+tests
+evals
+docs
+coverage
+*.har
+*.log

@@ -10,3 +10,4 @@ docs/
 evals/
 CLAUDE.md
 coverage/
+.vercel
