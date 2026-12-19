@@ -300,6 +300,28 @@ Ask your agent: _"What trips do I have in Wanderlog?"_
 
 It should call `wanderlog_list_trips` and return your account's trips. If it fails, see [Troubleshooting](#troubleshooting) below.
 
+## Hosting with sign-in (ChatGPT, Claude and other remote connectors)
+
+ChatGPT and Claude can only add remote MCP servers, and they expect OAuth rather than a pasted cookie. The `api/` folder deploys the same tools to Vercel behind a small OAuth 2.1 server, so each person signs in with their own Wanderlog account and nobody handles cookies.
+
+```bash
+vercel link
+openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' | vercel env add TOKEN_SECRET production --sensitive
+vercel deploy --prod
+```
+
+Then add `https://<your-project>.vercel.app/mcp` as a custom connector and choose OAuth. The sign-in page offers two routes:
+
+- **Wanderlog email and password.**
+- **Signed in with Google or Apple:** on a phone, open wanderlog.com, press and hold **Open in free app** on any trip and copy the link. It carries the `loginToken` Wanderlog uses to log its own app in, which the server redeems at `/api/user/loginToken/login`. The desktop site doesn't show that button.
+
+How it works:
+
+- Stateless: there's no database. Client registrations, codes, access tokens (7 days) and refresh tokens (1 year) are AES-256-GCM blobs sealed with `TOKEN_SECRET`; the Wanderlog session lives only inside the user's own tokens. Rotating `TOKEN_SECRET` signs everyone out.
+- Dynamic client registration and Client ID Metadata Documents are both supported. PKCE (S256) is required.
+- Every MCP request checks the Wanderlog session first and answers 401 if it has ended, so the client sends the user back to sign in.
+- Passwords and app links are used once to log in and are never stored. Whoever runs the deployment could still decrypt sessions with `TOKEN_SECRET`, so only sign in to deployments you trust.
+
 ## Refreshing your cookie
 
 The cookie lasts about a year but can die sooner if you log out of wanderlog.com, change your password, or Wanderlog revokes the session. When that happens every tool call returns:
@@ -322,7 +344,7 @@ The server injects instructions into the MCP `initialize` response that tell the
 ## Security
 
 - The cookie is stored only in your MCP client config, never committed or logged
-- wanderlog-mcp runs entirely on your machine — there's no relay server
+- With the stdio setup, wanderlog-mcp runs entirely on your machine — there's no relay server. The optional Vercel deployment is a relay; see [Hosting with sign-in](#hosting-with-sign-in-chatgpt-claude-and-other-remote-connectors)
 - The startup auth probe validates your cookie without printing its value
 - To revoke access: log out of wanderlog.com (invalidates all sessions), then re-capture
 
