@@ -49,8 +49,10 @@ describe("custom-section MCP tool metadata", () => {
       idempotentHint: true,
       openWorldHint: false,
     });
-    expect(byName.get("wanderlog_move_place")?.inputSchema.required).toEqual(
-      expect.arrayContaining(["trip_key", "place_ref"]),
+    const moveSchema = byName.get("wanderlog_move_place")?.inputSchema;
+    expect(moveSchema?.required).toEqual(["trip_key"]);
+    expect(Object.keys(moveSchema?.properties ?? {})).toEqual(
+      expect.arrayContaining(["place_ref", "place_refs", "target_section", "target_day"]),
     );
     for (const name of ["wanderlog_reorder_places", "wanderlog_reorder_sections"]) {
       expect(byName.get(name)?.annotations).toMatchObject({

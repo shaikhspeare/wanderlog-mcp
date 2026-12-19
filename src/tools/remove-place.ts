@@ -12,7 +12,7 @@ export const removePlaceInputSchema = {
     .string()
     .min(1)
     .describe(
-      "Natural-language reference to the place you want to remove. Examples: 'Queenstown Gardens', 'the hotel', 'the sushi place on day 3'. Supports ordinal prefixes for duplicates: '1st Queenstown Gardens', 'second Queenstown Gardens', 'last Queenstown Gardens'. Supports day filters via ' on ': 'Queenstown Gardens on May 4'. Ordinals and day filters can be combined: '2nd Queenstown Gardens on May 4'.",
+      "Natural-language reference to the place you want to remove. Examples: 'Queenstown Gardens', 'the hotel', 'the sushi place on day 3'. Supports ordinal prefixes for duplicates: '1st Queenstown Gardens', 'second Queenstown Gardens', 'last Queenstown Gardens'. Supports day filters via ' on ': 'Queenstown Gardens on May 4'. Supports list filters via ' in ': 'Louvre in Museums'. Ordinals combine with either filter: '2nd Queenstown Gardens on May 4'.",
     ),
 };
 
@@ -24,6 +24,7 @@ Supported reference forms:
   - Exact or partial name: "Queenstown Gardens", "Gardens"
   - Role keywords: "the hotel", "the flight", "the train"
   - Day filter: "Queenstown Gardens on May 4" or "... on day 3"
+  - List filter: "Louvre in Museums" or "... in Places to visit"
   - Ordinal prefix (for duplicates): "1st Queenstown Gardens", "second X", "last X"
   - Combined: "2nd Queenstown Gardens on May 4"
 
@@ -61,7 +62,7 @@ export async function removePlace(
         const firstCandidateName = isPlaceBlock(resolved.candidates[0]!.block)
           ? resolved.candidates[0]!.block.place.name
           : "the block";
-        const retryHint = `Call this tool again with an ordinal to pick one, e.g. place_ref: "1st ${firstCandidateName}" or "last ${firstCandidateName}". You can also combine with a day filter, e.g. "2nd ${firstCandidateName} on day 2".`;
+        const retryHint = `Call this tool again with an ordinal to pick one, e.g. place_ref: "1st ${firstCandidateName}" or "last ${firstCandidateName}". You can also add a day or list filter, e.g. "${firstCandidateName} on day 2" or "${firstCandidateName} in Places to visit".`;
         return {
           response: {
             content: [

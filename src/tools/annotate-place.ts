@@ -21,7 +21,7 @@ export const annotatePlaceInputSchema = {
     .string()
     .min(1)
     .describe(
-      "Natural-language reference to the place. Examples: 'Sensō-ji', 'the hotel', 'Queenstown Gardens on day 2'. Supports ordinals for duplicates: '2nd Starbucks'.",
+      "Natural-language reference to the place. Examples: 'Sensō-ji', 'the hotel', 'Queenstown Gardens on day 2', 'Louvre in Museums'. Supports ordinals for duplicates: '2nd Starbucks', and list filters via ' in <list>'.",
     ),
   note: z
     .string()
