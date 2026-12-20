@@ -62,8 +62,10 @@ export const searchHotelsInputSchema = {
     .describe(
       "ISO 4217 currency code for prices (e.g. 'INR', 'USD', 'ARS'). Optional. When provided, the shared session's currency preference is updated before searching so all returned prices are in this currency. When omitted, prices are returned in the session's existing currency and no global preference is changed.",
     ),
+  // A homogeneous pair emits one items schema in both Draft-07 and 2020-12.
   price_range: z
-    .tuple([z.number().min(0), z.number().min(0)])
+    .array(z.number().min(0))
+    .length(2)
     .optional()
     .describe("[min, max] nightly price band in the response currency."),
   hotel_classes: z

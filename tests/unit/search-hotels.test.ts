@@ -1,10 +1,14 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
+import { buildServer } from "../../src/server.ts";
 import {
   aggregateFacets,
   buildSearchBody,
   pollSearch,
   projectOffer,
   searchHotels,
+  searchHotelsInputSchema,
 } from "../../src/tools/search-hotels.ts";
 import type { LodgingOffer, LodgingSearchResponse } from "../../src/types.ts";
 import type { AppContext } from "../../src/context.ts";
@@ -15,6 +19,43 @@ const GEO = {
   country: "Thailand",
   bounds: [100.85, 12.77, 100.98, 13.0] as [number, number, number, number],
 };
+
+describe("hotel price_range", () => {
+  it("accepts an optional pair of nonnegative numbers and preserves their order", () => {
+    const range = searchHotelsInputSchema.price_range;
+    expect(range.parse(undefined)).toBeUndefined();
+    expect(range.parse([0, 0])).toEqual([0, 0]);
+    expect(range.parse([50.5, 10])).toEqual([50.5, 10]);
+    for (const bad of [null, 1, [], [1], [1, 2, 3], [-1, 2], [0, -1], ["1", 2], [0, null]]) {
+      expect(range.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  it("publishes one items schema and both length bounds through tools/list", async () => {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const server = buildServer({} as AppContext);
+    const client = new Client({ name: "hotel-schema-test", version: "1.0.0" });
+    try {
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      const { tools } = await client.listTools();
+      const schema = tools.find((tool) => tool.name === "wanderlog_search_hotels")!.inputSchema;
+      expect(schema.required ?? []).not.toContain("price_range");
+      const range = schema.properties?.price_range;
+      expect(range).toMatchObject({
+        type: "array",
+        items: { type: "number", minimum: 0 },
+        minItems: 2,
+        maxItems: 2,
+      });
+      expect(range).not.toHaveProperty("additionalItems");
+      expect(range).not.toHaveProperty("prefixItems");
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
 
 describe("buildSearchBody", () => {
   it("maps minimal args to the wire-format body", () => {
