@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { AppContext } from "../../src/context.ts";
 import { applyOp, type Json0Op } from "../../src/ot/apply.ts";
 import { resolvePlaceRef } from "../../src/resolvers/place-ref.ts";
+import { addChecklist } from "../../src/tools/add-checklist.ts";
+import { addNote } from "../../src/tools/add-note.ts";
+import { addPlace } from "../../src/tools/add-place.ts";
 import { addSection } from "../../src/tools/add-section.ts";
 import { formatSections, listSections } from "../../src/tools/list-sections.ts";
 import { movePlace } from "../../src/tools/move-place.ts";
@@ -296,13 +299,13 @@ describe("generality edge cases", () => {
 
   it("does not let '&'/'and' tip a partial match toward the wrong list", () => {
     const trip = tripWith(["Food & Drink", "Other Foods"]);
-    expect(resolveListRef(trip, "food").kind).toBe("ambiguous");
+    expect(resolveListRef(trip, "food", { allowPartial: true }).kind).toBe("ambiguous");
   });
 
   it("matches whole words only, never prefixes", () => {
     const trip = tripWith(["Barcelona Tapas"]);
-    expect(resolveListRef(trip, "bar").kind).toBe("none");
-    expect(resolveListRef(trip, "tapas").kind).toBe("unique");
+    expect(resolveListRef(trip, "bar", { allowPartial: true }).kind).toBe("none");
+    expect(resolveListRef(trip, "tapas", { allowPartial: true }).kind).toBe("unique");
   });
 
   it.each([
@@ -311,7 +314,7 @@ describe("generality edge cases", () => {
     ["Glasses", "glass"],
     ["Bakeries", "bakery"],
   ])("treats %s and %s as the same list", (heading, ref) => {
-    const result = resolveListRef(tripWith([heading]), ref);
+    const result = resolveListRef(tripWith([heading]), ref, { allowPartial: true });
     expect(result.kind).toBe("unique");
   });
 
@@ -324,7 +327,79 @@ describe("generality edge cases", () => {
 
   it("works with non-English list names", () => {
     const trip = tripWith(["ラーメン", "Cafés & Pâtisseries"]);
-    expect(resolveListRef(trip, "ラーメン").kind).toBe("unique");
-    expect(resolveListRef(trip, "cafes and patisseries").kind).toBe("unique");
+    expect(resolveListRef(trip, "ラーメン", { allowPartial: true }).kind).toBe("unique");
+    expect(resolveListRef(trip, "cafes and patisseries", { allowPartial: true }).kind).toBe(
+      "unique",
+    );
+  });
+});
+
+describe("partial list names on write paths", () => {
+  type Result = { content: Array<{ text: string }>; isError?: boolean };
+  const writes: Array<[string, (ctx: AppContext, list: string) => Promise<Result>]> = [
+    [
+      "add_place",
+      (ctx, list) => addPlace(ctx, { trip_key: "japan", place_id: "x", section: list }),
+    ],
+    ["add_note", (ctx, list) => addNote(ctx, { trip_key: "japan", text: "hi", section: list })],
+    [
+      "add_checklist",
+      (ctx, list) => addChecklist(ctx, { trip_key: "japan", items: ["a"], section: list }),
+    ],
+    [
+      "move_place",
+      (ctx, list) =>
+        movePlace(ctx, { trip_key: "japan", place_ref: "Fuunji", target_section: list }),
+    ],
+  ];
+
+  function contextWith(...headings: string[]) {
+    const trip = makeTrip();
+    for (const heading of headings) trip.itinerary.sections.push(section({ heading }));
+    const fake = makeFakeContext(trip);
+    Object.assign(fake.ctx, {
+      rest: {
+        getPlaceDetails: async () => ({ name: "Test Place", place_id: "x" }),
+        getPlacePhotos: async () => [],
+      },
+    });
+    return fake;
+  }
+
+  it.each(writes)("%s reports a partial match in its result", async (_name, write) => {
+    const { ctx, entry } = contextWith("Coffee Shops");
+    const result = await write(ctx, "coffee");
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0]!.text).toContain('"Coffee Shops" (partial match for "coffee")');
+    const list = entry.snapshot.itinerary.sections.find((s) => s.heading === "Coffee Shops")!;
+    expect(list.blocks).toHaveLength(1);
+  });
+
+  it.each(writes)("%s stays quiet for an equivalent name", async (_name, write) => {
+    const { ctx } = contextWith("Coffee Shops");
+    const result = await write(ctx, "coffee shop");
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0]!.text).not.toContain("partial match");
+  });
+
+  it.each(writes)("%s writes nothing when several lists match", async (_name, write) => {
+    const { ctx, submittedOps } = contextWith("Rooftop Bars", "Rooftop Bars and Restaurants");
+    const result = await write(ctx, "rooftop");
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain("ambiguous");
+    expect(submittedOps).toHaveLength(0);
+  });
+
+  it.each(writes)("%s writes nothing for a typo", async (_name, write) => {
+    const { ctx, submittedOps } = contextWith("Coffee Shops");
+    const result = await write(ctx, "cofee");
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('"Coffee Shops"');
+    expect(submittedOps).toHaveLength(0);
+  });
+
+  it("is off unless a caller opts in", () => {
+    const { entry } = contextWith("Coffee Shops");
+    expect(resolveListRef(entry.snapshot, "coffee").kind).toBe("none");
   });
 });

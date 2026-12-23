@@ -156,7 +156,9 @@ or duplicate targets return errors without submitting a mutation. Pass `exist_ok
 `wanderlog_add_place`, `wanderlog_add_note` and `wanderlog_add_checklist` take a `section`
 argument to add straight into a list. List names are matched forgivingly ("coffee and pastries"
 finds "Coffee & Pastry", "museum" finds "Museums"), and an unknown name returns the available
-lists instead of falling back to `Places to visit`.
+lists instead of falling back to `Places to visit`. Part of a name ("coffee" for "Coffee Shops")
+is accepted only when exactly one list contains it, and the result says it was a partial match;
+if several lists contain it, nothing is written.
 
 ### Moving places between lists and days
 

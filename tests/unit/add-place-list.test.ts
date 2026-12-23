@@ -62,7 +62,7 @@ describe("resolveListRef", () => {
     ["day trip", "Day Trips"],
     ["places", "Places to visit"],
   ])("resolves %s to %s", (ref, heading) => {
-    const result = resolveListRef(trip, ref);
+    const result = resolveListRef(trip, ref, { allowPartial: true });
     expect(result.kind).toBe("unique");
     if (result.kind === "unique") {
       expect(result.match.section.heading).toBe(heading);
@@ -70,16 +70,18 @@ describe("resolveListRef", () => {
   });
 
   it("never guesses between several partial matches", () => {
-    const result = resolveListRef(tripWithLists("Coffee Shops", "Coffee Roasters"), "coffee");
+    const result = resolveListRef(tripWithLists("Coffee Shops", "Coffee Roasters"), "coffee", {
+      allowPartial: true,
+    });
     expect(result.kind).toBe("ambiguous");
   });
 
   it("ignores very short partial refs", () => {
-    expect(resolveListRef(trip, "co").kind).toBe("none");
+    expect(resolveListRef(trip, "co", { allowPartial: true }).kind).toBe("none");
   });
 
   it("does not fuzzy-match dated days", () => {
-    expect(resolveListRef(trip, "arrival").kind).toBe("none");
+    expect(resolveListRef(trip, "arrival", { allowPartial: true }).kind).toBe("none");
   });
 });
 
@@ -125,7 +127,7 @@ describe("resolveListRef never rejects a recognisable list", () => {
   for (const heading of headings) {
     for (const ref of variants(heading)) {
       it(`"${ref}" → "${heading}"`, () => {
-        const result = resolveListRef(trip, ref);
+        const result = resolveListRef(trip, ref, { allowPartial: true });
         expect(result.kind).toBe("unique");
         if (result.kind === "unique") expect(result.match.section.heading).toBe(heading);
       });
@@ -133,33 +135,34 @@ describe("resolveListRef never rejects a recognisable list", () => {
   }
 
   it("prefers a list over a dated day with the same heading", () => {
-    const result = resolveListRef(trip, "Arrival day");
+    const result = resolveListRef(trip, "Arrival day", { allowPartial: true });
     expect(result.kind).toBe("unique");
     if (result.kind === "unique") expect(result.match.section.mode).toBe("placeList");
   });
 
-  it("picks the closest partial match instead of rejecting", () => {
-    const result = resolveListRef(trip, "rooftop");
-    expect(result.kind).toBe("unique");
-    if (result.kind === "unique") expect(result.match.section.heading).toBe("Rooftop Bars");
+  it("rejects a partial name that several lists contain, however close one looks", () => {
+    const result = resolveListRef(trip, "rooftop", { allowPartial: true });
+    expect(result.kind).toBe("ambiguous");
   });
 
   it("matches word order and prefixes", () => {
-    const result = resolveListRef(trip, "late eats");
+    const result = resolveListRef(trip, "late eats", { allowPartial: true });
     expect(result.kind).toBe("unique");
     if (result.kind === "unique") expect(result.match.section.heading).toBe("Late Night Eats");
   });
 
   it("only reports ambiguity for genuinely indistinguishable lists", () => {
     const dupes = tripWithLists("Coffee Shops", "Coffee Roasters");
-    expect(resolveListRef(dupes, "coffee").kind).toBe("ambiguous");
-    expect(resolveListRef(tripWithLists("Bars", "Bars"), "bars").kind).toBe("ambiguous");
+    expect(resolveListRef(dupes, "coffee", { allowPartial: true }).kind).toBe("ambiguous");
+    expect(resolveListRef(tripWithLists("Bars", "Bars"), "bars", { allowPartial: true }).kind).toBe(
+      "ambiguous",
+    );
   });
 
   it("does not match unrelated names", () => {
-    expect(resolveListRef(trip, "nightclubs").kind).toBe("none");
-    expect(resolveListRef(trip, "").kind).toBe("none");
-    expect(resolveListRef(trip, "!!!").kind).toBe("none");
+    expect(resolveListRef(trip, "nightclubs", { allowPartial: true }).kind).toBe("none");
+    expect(resolveListRef(trip, "", { allowPartial: true }).kind).toBe("none");
+    expect(resolveListRef(trip, "!!!", { allowPartial: true }).kind).toBe("none");
   });
 
   it("skips partial matches when the caller would create a list instead", () => {

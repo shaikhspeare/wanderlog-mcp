@@ -9,6 +9,7 @@ import {
   describeSection,
   findDaySectionByDate,
   listHeading,
+  partialMatchNote,
   isSystemSection,
   resolveListRef,
   type SectionMatch,
@@ -35,7 +36,7 @@ export function resolveOrganizationTarget(
   }
 
   const ref = args.section!;
-  const resolved = resolveListRef(trip, ref);
+  const resolved = resolveListRef(trip, ref, { allowPartial: true });
   if (resolved.kind === "none") {
     throw new WanderlogValidationError(
       `List "${ref}" not found in trip "${trip.title}". ${describeAvailableLists(trip)} Create it with wanderlog_add_section.`,
@@ -56,7 +57,7 @@ export function resolveOrganizationTarget(
   }
   return {
     ...resolved.match,
-    label: `list "${listHeading(trip, resolved.match)}"`,
+    label: `list "${listHeading(trip, resolved.match)}"${partialMatchNote(resolved, ref)}`,
   };
 }
 

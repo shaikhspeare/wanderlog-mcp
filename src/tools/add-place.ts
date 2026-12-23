@@ -16,6 +16,7 @@ import {
   findTripCenter,
   ambiguousListMessage,
   isSystemSection,
+  partialMatchNote,
   resolveListRef,
   requireUserId,
   submitOp,
@@ -51,7 +52,7 @@ export const addPlaceInputSchema = {
     .string()
     .optional()
     .describe(
-      "Custom list to add the place to, by name (e.g. 'Museums', 'Food & Drink', 'Day Trips'). PREFER this over the default 'Places to visit' whenever the trip has a list that fits the place; call wanderlog_list_sections to see the lists. Matching is forgiving: case, punctuation and '&' vs 'and' are ignored, and a unique partial name works ('coffee' → 'Coffee Shops'). An unknown name is an error that lists the available lists; nothing falls back silently. Can be combined with 'day' to add the place to both.",
+      "Custom list to add the place to, by name (e.g. 'Museums', 'Food & Drink', 'Day Trips'). PREFER this over the default 'Places to visit' whenever the trip has a list that fits the place; call wanderlog_list_sections to see the lists. Matching is forgiving: case, punctuation and '&' vs 'and' are ignored, and part of a name works only when exactly one list contains it ('coffee' → 'Coffee Shops'), in which case the result says it was a partial match — check it is the list you meant. An unknown name is an error that lists the available lists; nothing falls back silently. Can be combined with 'day' to add the place to both.",
     ),
   create_list_if_missing: z
     .boolean()
@@ -213,7 +214,10 @@ export async function addPlace(
             );
           }
           const heading = found.section.heading.trim() || args.section;
-          targets.push({ sectionId: found.section.id, label: `list "${heading}"` });
+          targets.push({
+            sectionId: found.section.id,
+            label: `list "${heading}"${partialMatchNote(resolved, args.section)}`,
+          });
         }
       }
       if (targets.length === 0) {

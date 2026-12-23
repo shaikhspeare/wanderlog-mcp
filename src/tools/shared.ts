@@ -162,7 +162,7 @@ export function findSectionByRef(
 export type SectionMatch = { index: number; section: Section };
 
 export type SectionRefResult =
-  | { kind: "unique"; match: SectionMatch }
+  | { kind: "unique"; match: SectionMatch; partial?: boolean }
   | { kind: "ambiguous"; candidates: SectionMatch[] }
   | { kind: "none" };
 
@@ -246,7 +246,10 @@ export function describeAvailableLists(trip: TripPlan): string {
 }
 
 export type ListRefOptions = {
-  /** Allow "coffee" → "Coffee Shops". Off when the caller would otherwise create a new list. */
+  /**
+   * Allow "coffee" → "Coffee Shops" when no other list contains the word. Off by default:
+   * a caller that opts in must tell the user which list was used (see partialMatchNote).
+   */
   allowPartial?: boolean;
 };
 
@@ -257,17 +260,16 @@ export type ListRefOptions = {
  *   2. canonical form among lists (case, accents, punctuation, "&", plurals,
  *      "my … list" ignored)
  *   3. exact heading on a dated day / system section, so callers can explain the mix-up
- *   4. partial: every word of the ref is a whole word of the heading ("coffee" →
- *      "Coffee Shops"); the heading with the highest share of covered words wins,
- *      ties are ambiguous. Whole words only, so "bar" never lands in "Barcelona".
+ *   4. partial, only with allowPartial: exactly one heading contains every word of the
+ *      ref ("coffee" → "Coffee Shops"). Several such headings are ambiguous, however
+ *      close one looks. Whole words only, so "bar" never lands in "Barcelona".
  * Lists are preferred over same-named days, so a list called "Arrival day" is never
- * rejected just because a day carries that heading too. Only genuinely
- * indistinguishable candidates come back ambiguous.
+ * rejected just because a day carries that heading too.
  */
 export function resolveListRef(
   trip: TripPlan,
   ref: string,
-  { allowPartial = true }: ListRefOptions = {},
+  { allowPartial = false }: ListRefOptions = {},
 ): SectionRefResult {
   const lists = listUndatedLists(trip);
   const toResult = (matches: SectionMatch[]): SectionRefResult => {
@@ -303,25 +305,20 @@ export function resolveListRef(
 
   if (!allowPartial || wantedKey.length < 3) return { kind: "none" };
 
-  const partial = scored
-    .map((list) => {
-      const used = new Set<number>();
-      for (const word of wanted) {
-        const hit = list.words.findIndex((candidate, i) => !used.has(i) && candidate === word);
-        if (hit < 0) return null;
-        used.add(hit);
-      }
-      return { ...list, coverage: used.size / list.words.length };
-    })
-    .filter((list): list is NonNullable<typeof list> => list !== null);
-  if (partial.length === 0) return { kind: "none" };
-  const best = Math.max(...partial.map((list) => list.coverage));
-  return toResult(partial.filter((list) => list.coverage === best));
+  const partial = toResult(
+    scored.filter((list) => wanted.every((word) => list.words.includes(word))),
+  );
+  return partial.kind === "unique" ? { ...partial, partial: true } : partial;
 }
 
 /** Display name of an undated list ("Places to visit" for the default list). */
 export function listHeading(trip: TripPlan, match: SectionMatch): string {
   return listHeadingOf(trip, match.index) || "(untitled)";
+}
+
+/** Flags a partial match in result text, so a write to an unintended list is never silent. */
+export function partialMatchNote(resolved: { partial?: boolean }, ref: string): string {
+  return resolved.partial ? ` (partial match for "${ref.trim()}")` : "";
 }
 
 export function headingsOf(trip: TripPlan, candidates: SectionMatch[]): string {
@@ -549,7 +546,7 @@ export function findBlockTargetSection(
   blockLabel: string,
 ): TargetSection {
   if (target.section !== undefined) {
-    const resolved = resolveListRef(trip, target.section);
+    const resolved = resolveListRef(trip, target.section, { allowPartial: true });
     if (resolved.kind === "none") {
       throw new WanderlogValidationError(
         `Section "${target.section}" not found in trip "${trip.title}". ${describeAvailableLists(trip)} Create it with wanderlog_add_section.`,
@@ -569,7 +566,7 @@ export function findBlockTargetSection(
     return {
       index: found.index,
       section: found.section,
-      label: `section "${found.section.heading || target.section}"`,
+      label: `section "${found.section.heading || target.section}"${partialMatchNote(resolved, target.section)}`,
     };
   }
 

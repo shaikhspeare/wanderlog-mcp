@@ -36,7 +36,7 @@ export const movePlaceInputSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      "Destination list, such as 'Museums', 'Food & Drink' or 'Places to visit'. Matching is forgiving (case, punctuation, plurals). Provide exactly one of target_section and target_day.",
+      "Destination list, such as 'Museums', 'Food & Drink' or 'Places to visit'. Matching is forgiving (case, punctuation, plurals); part of a name works only when exactly one list contains it, and the result then says so. Provide exactly one of target_section and target_day.",
     ),
   target_day: z
     .string()

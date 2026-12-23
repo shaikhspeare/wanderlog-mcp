@@ -318,6 +318,14 @@ describe("Mutation tools (live round-trip)", () => {
     if (loose.isError) throw new Error(`add_place (loose) failed: ${loose.content[0]!.text}`);
     expect(loose.content[0]!.text).toContain('list "Coffee & Pastry"');
 
+    const partial = await addNote(ctx, {
+      trip_key: tripKey!,
+      text: "Partial list name",
+      section: "pastry",
+    });
+    if (partial.isError) throw new Error(`add_note (partial) failed: ${partial.content[0]!.text}`);
+    expect(partial.content[0]!.text).toContain('"Coffee & Pastry" (partial match for "pastry")');
+
     const missing = await addPlace(ctx, {
       trip_key: tripKey!,
       place: "Miradouro de Santa Catarina",
