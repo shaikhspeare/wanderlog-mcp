@@ -4,10 +4,14 @@ import { resolvePlaceRef, type PlaceRefMatch } from "../resolvers/place-ref.js";
 import type { PlaceBlock, Section, TripPlan } from "../types.js";
 import { isPlaceBlock } from "../types.js";
 import {
+  ambiguousListMessage,
+  describeAvailableLists,
   describeSection,
   findDaySectionByDate,
+  listHeading,
+  partialMatchNote,
   isSystemSection,
-  resolveSectionRef,
+  resolveListRef,
   type SectionMatch,
 } from "./shared.js";
 
@@ -32,16 +36,14 @@ export function resolveOrganizationTarget(
   }
 
   const ref = args.section!;
-  const resolved = resolveSectionRef(trip, ref);
+  const resolved = resolveListRef(trip, ref, { allowPartial: true });
   if (resolved.kind === "none") {
     throw new WanderlogValidationError(
-      `Section "${ref}" not found in trip "${trip.title}". Use wanderlog_get_trip to see available sections.`,
+      `List "${ref}" not found in trip "${trip.title}". ${describeAvailableLists(trip)} Create it with wanderlog_add_section.`,
     );
   }
   if (resolved.kind === "ambiguous") {
-    throw new WanderlogValidationError(
-      `Section reference "${ref}" is ambiguous: ${resolved.candidates.length} sections have that heading. Rename the duplicate lists before retrying.`,
-    );
+    throw new WanderlogValidationError(ambiguousListMessage(trip, ref, resolved.candidates));
   }
   if (resolved.match.section.mode === "dayPlan") {
     throw new WanderlogValidationError(
@@ -55,7 +57,7 @@ export function resolveOrganizationTarget(
   }
   return {
     ...resolved.match,
-    label: `section "${resolved.match.section.heading || "(untitled)"}"`,
+    label: `list "${listHeading(trip, resolved.match)}"${partialMatchNote(resolved, ref)}`,
   };
 }
 
