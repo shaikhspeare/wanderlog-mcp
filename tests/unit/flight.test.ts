@@ -277,4 +277,92 @@ describe("editFlight", () => {
     expect(empty.isError).toBe(true);
     expect(fake.submittedOps).toHaveLength(0);
   });
+
+  it("changes only the flight number, keeping the airline and the rest of the block", async () => {
+    const original = flight(700, "UA", 3553, "2027-01-28", { confirmationNumber: "ABC123" });
+    const fake = makeFakeContext(tripWithFlights(original));
+
+    const result = await editFlight(fake.ctx, {
+      trip_key: "trip",
+      flight: "UA3553",
+      flight_number: "UA 3555",
+    });
+
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0]!.text).toContain("UA 3555");
+    expect(fake.submittedOps[0]).toEqual([
+      { p: ["itinerary", "sections", 1, "blocks", 0, "flightInfo", "number"], oi: 3555, od: 3553 },
+    ]);
+    const [updated] = flightsOf(fake.currentTrip());
+    expect(updated).toEqual({
+      ...original,
+      flightInfo: { airline: { iata: "UA", name: "UA Airways" }, number: 3555 },
+    });
+
+    const bare = await editFlight(fake.ctx, {
+      trip_key: "trip",
+      flight: "UA3555",
+      flight_number: "3556",
+    });
+    expect(bare.isError).toBeUndefined();
+    expect(flightsOf(fake.currentTrip())[0]!.flightInfo).toEqual({
+      airline: { iata: "UA", name: "UA Airways" },
+      number: 3556,
+    });
+  });
+
+  it("changes the airline, reusing names known from other flights in the trip", async () => {
+    const fake = makeFakeContext(
+      tripWithFlights(
+        flight(700, "UA", 3553, "2027-01-28"),
+        flight(701, "DL", 1710, "2027-02-04", {
+          flightInfo: { airline: { iata: "DL", name: "Delta Air Lines" }, number: 1710 },
+        }),
+      ),
+    );
+
+    const byName = await editFlight(fake.ctx, {
+      trip_key: "trip",
+      flight: "UA3553",
+      flight_number: "Delta 1712",
+    });
+    expect(byName.isError).toBeUndefined();
+    expect(fake.submittedOps[0]).toEqual([
+      {
+        p: ["itinerary", "sections", 1, "blocks", 0, "flightInfo", "airline"],
+        oi: { iata: "DL", name: "Delta Air Lines" },
+        od: { iata: "UA", name: "UA Airways" },
+      },
+      { p: ["itinerary", "sections", 1, "blocks", 0, "flightInfo", "number"], oi: 1712, od: 3553 },
+    ]);
+
+    const byCode = await editFlight(fake.ctx, {
+      trip_key: "trip",
+      flight: "DL1712",
+      flight_number: "B6 815",
+    });
+    expect(byCode.isError).toBeUndefined();
+    expect(flightsOf(fake.currentTrip())[0]!.flightInfo).toEqual({
+      airline: { iata: "B6" },
+      number: 815,
+    });
+    expect(flightsOf(fake.currentTrip())[0]!.depart).toEqual(
+      flight(700, "UA", 3553, "2027-01-28").depart,
+    );
+  });
+
+  it("rejects an unparseable flight number without mutating", async () => {
+    const fake = makeFakeContext(tripWithFlights(flight(700, "UA", 3553, "2027-01-28")));
+
+    for (const flight_number of ["United", "UA-ABC", "12345"]) {
+      const result = await editFlight(fake.ctx, {
+        trip_key: "trip",
+        flight: "UA3553",
+        flight_number,
+      });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain("Invalid flight_number");
+    }
+    expect(fake.submittedOps).toHaveLength(0);
+  });
 });

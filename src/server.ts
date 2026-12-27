@@ -198,7 +198,8 @@ of places. A complete itinerary uses these building blocks:
   8. wanderlog_add_transit — ferry / bus / train legs between places (carrier, from/to, dates,
      times). wanderlog_add_car_rental — a rental car with pick-up and drop-off locations/times.
      wanderlog_add_flight — a flight (airline, number, IATA airports, local dates/times);
-     wanderlog_edit_flight corrects an existing flight's times, airports, confirmation, or notes.
+     wanderlog_edit_flight corrects an existing flight's airline/number, times, airports,
+     confirmation, or notes.
   9. wanderlog_move_place moves an existing place between a list and day without losing
      metadata; wanderlog_reorder_places changes its position within one container.
      wanderlog_reorder_sections changes the relative order of custom lists. Never guess when

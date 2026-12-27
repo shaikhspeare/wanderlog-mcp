@@ -18,7 +18,7 @@ The agent calls the tools, interleaves places and notes for each day, adds hotel
 
 ## What's New (Unreleased)
 
-- `wanderlog_add_flight` and `wanderlog_edit_flight` — add a flight to the trip's Flights section (created if missing) and correct an existing flight's airports, local dates/times, confirmation number, or notes. Flights are referenced by code (`"UA3553"`, `"UA 3553"`), route (`"EWR-YYZ"`), or ordinal (`"1st flight"`); ambiguous references list the candidates instead of guessing. Flight notes now show up in `wanderlog_get_trip`.
+- `wanderlog_add_flight` and `wanderlog_edit_flight` — add a flight to the trip's Flights section (created if missing) and correct an existing flight's airline and flight number (`"UA 3555"`, `"United 3555"`), airports, local dates/times, confirmation number, or notes. Flights are referenced by code (`"UA3553"`, `"UA 3553"`), route (`"EWR-YYZ"`), or ordinal (`"1st flight"`); ambiguous references list the candidates instead of guessing. Flight notes now show up in `wanderlog_get_trip`.
 - Place and custom-list ordering tools support explicit 1-based positions with safe boundary validation.
 - `wanderlog_move_place` moves an existing place between custom lists and itinerary days while preserving its complete metadata.
 - Custom-list lifecycle operations now reject duplicate or ambiguous section headings instead of silently changing the first match.
@@ -118,7 +118,7 @@ and a ryokan in Shinjuku."
 | `wanderlog_add_transit`               | Add a ferry, bus, or train leg (carrier, from/to, dates/times) to the shared Transit section      |
 | `wanderlog_add_car_rental`            | Add a rental car with pick-up/drop-off locations and times                                        |
 | `wanderlog_add_flight`                | Add a flight (airline, number, IATA airports, local dates/times) to the Flights section           |
-| `wanderlog_edit_flight`               | Change a flight's airports, dates/times, confirmation number, or notes, preserving other details  |
+| `wanderlog_edit_flight`               | Change a flight's airline/number, airports, dates/times, confirmation, or notes, keeping the rest |
 | `wanderlog_add_checklist`             | Add a pre-trip or per-day checklist                                                               |
 | `wanderlog_set_checklist_item`        | Tick or untick a checklist item by its text                                                       |
 | `wanderlog_add_expense`               | Log a budget expense (amount, category, currency), optionally linked to a place                   |
