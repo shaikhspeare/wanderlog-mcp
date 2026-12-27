@@ -10,6 +10,7 @@ import {
   flightDateSchema,
   flightTimeSchema,
   resolveAirport,
+  resolveFlightDesignator,
   validateFlightChronology,
 } from "./flight-shared.js";
 import {
@@ -29,6 +30,14 @@ export const editFlightInputSchema = {
     .describe(
       "Which flight to edit: flight code ('UA3553', 'UA 3553'), route ('EWR-YYZ'), or ordinal in departure order ('1st flight', 'last flight'). Add 'on YYYY-MM-DD' to pick by departure date.",
     ),
+  flight_number: z
+    .string()
+    .min(1)
+    .max(60)
+    .optional()
+    .describe(
+      "New airline + flight number, like the flight-number field in Wanderlog: 'UA3555', 'UA 3555' or 'United 3555'. A bare number ('3555') keeps the current airline.",
+    ),
   depart_airport: airportCodeSchema.optional().describe("New departure airport IATA code."),
   depart_date: flightDateSchema.optional().describe("New departure date (local)."),
   depart_time: flightTimeSchema.optional().describe("New departure time, 24h local."),
@@ -46,9 +55,10 @@ export const editFlightInputSchema = {
 };
 
 export const editFlightDescription = `
-Updates an existing flight in a Wanderlog trip: departure/arrival airport, date, time,
-confirmation number, or notes. Only the fields you pass change; everything else on the flight
-(airline, traveler names, attachments, imported metadata) is preserved.
+Updates an existing flight in a Wanderlog trip: airline and flight number, departure/arrival
+airport, date, time, confirmation number, or notes. Only the fields you pass change; everything
+else on the flight (traveler names, attachments, imported metadata) is preserved. Changing the
+airline code fills in the airline name only when another flight in the trip already uses it.
 
 At least one field to change must be provided. If the flight reference matches more than one
 flight, returns the candidates without making changes.
@@ -57,6 +67,7 @@ flight, returns the candidates without making changes.
 type Args = {
   trip_key: string;
   flight: string;
+  flight_number?: string;
   depart_airport?: string;
   depart_date?: string;
   depart_time?: string;
@@ -70,6 +81,7 @@ type Args = {
 type EndpointKey = "depart" | "arrive";
 
 const EDITABLE_FIELDS = [
+  "flight_number",
   "depart_airport",
   "depart_date",
   "depart_time",
@@ -131,6 +143,7 @@ export async function editFlight(
 
       const blockPath = ["itinerary", "sections", match.sectionIndex, "blocks", match.blockIndex];
       const ops: Json0Op[] = [
+        ...flightInfoOps(trip, blockPath, block, args.flight_number),
         ...endpointOps(blockPath, block, "depart", nextDepart),
         ...endpointOps(blockPath, block, "arrive", nextArrive),
         ...confirmationOps(blockPath, block, args.confirmation_number),
@@ -208,6 +221,46 @@ function mergeEndpoint(
     next.airport = resolveAirport(trip, airport);
   }
   return next;
+}
+
+function flightInfoOps(
+  trip: TripPlan,
+  blockPath: (string | number)[],
+  block: FlightBlock,
+  flightNumber: string | undefined,
+): Json0Op[] {
+  if (flightNumber === undefined) return [];
+  const existing = block.flightInfo;
+  const resolved = resolveFlightDesignator(trip, flightNumber, existing?.airline);
+  const sameAirline =
+    !resolved.airline ||
+    (!!existing?.airline &&
+      (resolved.airline.iata
+        ? existing.airline.iata?.toUpperCase() === resolved.airline.iata
+        : existing.airline.name?.toLowerCase() === resolved.airline.name?.toLowerCase()));
+  const airline = sameAirline ? existing?.airline : resolved.airline;
+
+  if (!existing || typeof existing !== "object") {
+    const flightInfo: NonNullable<FlightBlock["flightInfo"]> = airline
+      ? { airline, number: resolved.number }
+      : { number: resolved.number };
+    const op: Json0Op = { p: [...blockPath, "flightInfo"], oi: flightInfo };
+    if ("flightInfo" in block) op.od = existing ?? null;
+    return [op];
+  }
+
+  const ops: Json0Op[] = [];
+  if (!sameAirline && airline) {
+    const op: Json0Op = { p: [...blockPath, "flightInfo", "airline"], oi: airline };
+    if ("airline" in existing) op.od = existing.airline;
+    ops.push(op);
+  }
+  if (`${existing.number ?? ""}`.toLowerCase() !== `${resolved.number}`.toLowerCase()) {
+    const op: Json0Op = { p: [...blockPath, "flightInfo", "number"], oi: resolved.number };
+    if ("number" in existing) op.od = existing.number;
+    ops.push(op);
+  }
+  return ops;
 }
 
 function endpointOps(

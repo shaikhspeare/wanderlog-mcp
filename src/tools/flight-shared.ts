@@ -100,12 +100,53 @@ export function resolveFlightIdentity(
     const name = known.find((a) => a.iata === airline.iata)?.name;
     if (name) airline.name = name;
   } else if (airline.name && !airline.iata) {
-    const iata = known.find((a) => a.name?.toLowerCase() === airline.name!.toLowerCase())?.iata;
-    if (iata) airline.iata = iata;
+    const match = findKnownAirlineByName(known, airline.name);
+    if (match) {
+      airline.iata = match.iata;
+      airline.name = match.name;
+    }
   }
 
   const number = /^\d+$/.test(code.number) ? Number.parseInt(code.number, 10) : code.number;
   return { airline: orderAirline(airline), number };
+}
+
+/**
+ * Parses a combined airline + flight number as typed in Wanderlog's flight-number
+ * field: "UA3555", "UA 3555", "United 3555", "United Airlines UA3555" or the
+ * picker's "UA 3555 United Airlines". A bare number ("3555") keeps the current
+ * airline. Airline names/codes resolve against flights already in the trip.
+ */
+export function resolveFlightDesignator(
+  trip: TripPlan,
+  input: string,
+  currentAirline: Airline | undefined,
+): { airline?: Airline; number: number | string } {
+  const trimmed = input.trim().replace(/\s+/g, " ");
+  const code = parseFlightCode(trimmed);
+  if (code && !code.airline) {
+    const number = /^\d+$/.test(code.number) ? Number.parseInt(code.number, 10) : code.number;
+    return { airline: currentAirline, number };
+  }
+  if (code?.airline) return resolveFlightIdentity(trip, code.airline, trimmed);
+
+  const codeThenName = /^([A-Za-z0-9]{2})[\s-]?(\d{1,4}[A-Za-z]?)\s+(.*[A-Za-z].*)$/.exec(trimmed);
+  if (codeThenName && /[A-Za-z]/.test(codeThenName[1]!)) {
+    const identity = resolveFlightIdentity(trip, codeThenName[1]!, codeThenName[2]!);
+    return {
+      airline: orderAirline({ name: codeThenName[3]!.trim(), ...identity.airline }),
+      number: identity.number,
+    };
+  }
+  const nameThenNumber = /^(.*[A-Za-z].*?)\s+((?:[A-Za-z0-9]{2}[\s-]?)?\d{1,4}[A-Za-z]?)$/.exec(
+    trimmed,
+  );
+  if (nameThenNumber && nameThenNumber[1]!.trim().length > 2) {
+    return resolveFlightIdentity(trip, nameThenNumber[1]!.trim(), nameThenNumber[2]!);
+  }
+  throw new WanderlogValidationError(
+    `Invalid flight_number: "${input}". Use an airline code or name plus the number, e.g. "UA3555", "UA 3555" or "United 3555".`,
+  );
 }
 
 /** Airport object for an IATA code, reusing name/city from another flight in the trip. */
@@ -135,6 +176,21 @@ function knownAirlines(trip: TripPlan): Airline[] {
     }
   }
   return airlines;
+}
+
+/**
+ * Exact (case-insensitive) name match first, then a unique word-prefix match so
+ * "United" finds "United Airlines" when the trip already has a United flight.
+ */
+function findKnownAirlineByName(known: Airline[], name: string): Airline | undefined {
+  const wanted = name.toLowerCase();
+  const exact = known.find((a) => a.name?.toLowerCase() === wanted && a.iata);
+  if (exact) return exact;
+  const prefixed = known.filter(
+    (a) => a.iata && a.name && `${a.name.toLowerCase()} `.startsWith(`${wanted} `),
+  );
+  const codes = new Set(prefixed.map((a) => a.iata));
+  return codes.size === 1 ? prefixed[0] : undefined;
 }
 
 function orderAirline(airline: Airline): Airline {
