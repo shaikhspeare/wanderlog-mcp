@@ -1,5 +1,5 @@
 import type { Block, Section, TripPlan } from "../types.js";
-import { isPlaceBlock } from "../types.js";
+import { isFlightBlock, isPlaceBlock, isRentalCarBlock } from "../types.js";
 import { resolveDay } from "./day.js";
 
 export type PlaceRefMatch = {
@@ -87,8 +87,9 @@ export function parseOrdinal(ref: string): ParsedOrdinal | null {
  *      then filtered to candidates whose parent section matches the context
  *      (currently only day references are understood on the right).
  *   2. Role keywords ("the hotel", "the flight", "the train", "the ferry",
- *      "the bus", "the rental car") — first block in the appropriate role
- *      section.
+ *      "the bus", "the rental car") — every block in the appropriate role
+ *      section, so the ref is unique only when the role has exactly one block
+ *      and ambiguous otherwise (pick one with an ordinal: "2nd flight").
  *   3. Exact (case-insensitive) match against `block.place.name`.
  *   4. Substring (case-insensitive) match against `block.place.name`.
  *
@@ -142,43 +143,44 @@ function findByLeftSide(trip: TripPlan, ref: string): PlaceRefMatch[] {
 
 function matchRoleKeyword(trip: TripPlan, ref: string): PlaceRefMatch[] {
   if (HOTEL_KEYWORDS.has(ref)) {
-    return firstBlockOfSectionType(trip, (s) => s.type === "hotels");
+    return blocksOfSectionType(trip, (s) => s.type === "hotels", isPlaceBlock);
   }
   if (FLIGHT_KEYWORDS.has(ref)) {
-    return firstBlockOfSectionType(trip, (s) => s.type === "flights");
+    return blocksOfSectionType(trip, (s) => s.type === "flights", isFlightBlock);
   }
   if (TRAIN_KEYWORDS.has(ref)) {
-    return firstBlockOfSectionType(
+    return blocksOfSectionType(
       trip,
       (s) => s.type === "transit",
       (b) => b.type === "train",
     );
   }
   if (FERRY_KEYWORDS.has(ref)) {
-    return firstBlockOfSectionType(
+    return blocksOfSectionType(
       trip,
       (s) => s.type === "transit",
       (b) => b.type === "ferry",
     );
   }
   if (BUS_KEYWORDS.has(ref)) {
-    return firstBlockOfSectionType(
+    return blocksOfSectionType(
       trip,
       (s) => s.type === "transit",
       (b) => b.type === "bus",
     );
   }
   if (RENTAL_CAR_KEYWORDS.has(ref)) {
-    return firstBlockOfSectionType(trip, (s) => s.type === "rentalCars");
+    return blocksOfSectionType(trip, (s) => s.type === "rentalCars", isRentalCarBlock);
   }
   return [];
 }
 
-function firstBlockOfSectionType(
+function blocksOfSectionType(
   trip: TripPlan,
   sectionPredicate: (s: Section) => boolean,
   blockPredicate?: (b: Block) => boolean,
 ): PlaceRefMatch[] {
+  const matches: PlaceRefMatch[] = [];
   const sections = trip.itinerary.sections;
   for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
     const section = sections[sectionIndex]!;
@@ -186,10 +188,10 @@ function firstBlockOfSectionType(
     for (let blockIndex = 0; blockIndex < section.blocks.length; blockIndex++) {
       const block = section.blocks[blockIndex]!;
       if (blockPredicate && !blockPredicate(block)) continue;
-      return [{ sectionIndex, blockIndex, section, block }];
+      matches.push({ sectionIndex, blockIndex, section, block });
     }
   }
-  return [];
+  return matches;
 }
 
 function matchPlaceName(trip: TripPlan, ref: string, mode: "exact" | "substring"): PlaceRefMatch[] {

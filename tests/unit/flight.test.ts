@@ -6,6 +6,7 @@ import { applyOp, type Json0Op } from "../../src/ot/apply.ts";
 import { resolveFlightRef } from "../../src/resolvers/flight-ref.ts";
 import { addFlight } from "../../src/tools/add-flight.ts";
 import { editFlight } from "../../src/tools/edit-flight.ts";
+import { removePlace } from "../../src/tools/remove-place.ts";
 import type { FlightBlock, TripPlan } from "../../src/types.ts";
 import { mixedBlocksTrip } from "../fixtures/mixed-blocks-trip.ts";
 
@@ -276,5 +277,51 @@ describe("editFlight", () => {
     const empty = await editFlight(fake.ctx, { trip_key: "trip", flight: "UA3553" });
     expect(empty.isError).toBe(true);
     expect(fake.submittedOps).toHaveLength(0);
+  });
+});
+
+describe("removePlace on flights", () => {
+  const threeFlights = () =>
+    tripWithFlights(
+      flight(1, "DL", 1710, "2027-01-27"),
+      flight(2, "UA", 3555, "2027-01-28"),
+      flight(3, "AC", 8000, "2027-01-29"),
+    );
+
+  it.each(["UA3555", "UA 3555"])("removes exactly the flight named by code %s", async (ref) => {
+    const { ctx, submittedOps, currentTrip } = makeFakeContext(threeFlights());
+    const result = await removePlace(ctx, { trip_key: "trip", place_ref: ref });
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0]!.text).toContain("UA 3555 EWR → YYZ");
+    expect(submittedOps).toHaveLength(1);
+    expect(flightsOf(currentTrip()).map((f) => f.id)).toEqual([1, 3]);
+  });
+
+  it("lists candidates and changes nothing when 'the flight' matches several flights", async () => {
+    const { ctx, submittedOps, currentTrip } = makeFakeContext(threeFlights());
+    const result = await removePlace(ctx, { trip_key: "trip", place_ref: "the flight" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain("matches 3 flights");
+    expect(result.content[0]!.text).toContain("DL 1710");
+    expect(submittedOps).toHaveLength(0);
+    expect(flightsOf(currentTrip())).toHaveLength(3);
+  });
+
+  it("removes the only flight for 'the flight'", async () => {
+    const { ctx, currentTrip } = makeFakeContext(
+      tripWithFlights(flight(1, "UA", 3555, "2027-01-28")),
+    );
+    const result = await removePlace(ctx, { trip_key: "trip", place_ref: "the flight" });
+    expect(result.isError).toBeUndefined();
+    expect(flightsOf(currentTrip())).toHaveLength(0);
+  });
+
+  it("still removes non-flight places by name", async () => {
+    const { ctx, currentTrip } = makeFakeContext(threeFlights());
+    const result = await removePlace(ctx, { trip_key: "trip", place_ref: "Sensō-ji" });
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0]!.text).toContain("Removed Sensō-ji");
+    expect(flightsOf(currentTrip())).toHaveLength(3);
+    expect(JSON.stringify(currentTrip())).not.toContain("Sensō-ji");
   });
 });
