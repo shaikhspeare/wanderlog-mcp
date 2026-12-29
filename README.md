@@ -19,6 +19,7 @@ The agent calls the tools, interleaves places and notes for each day, adds hotel
 ## What's New (Unreleased)
 
 - `wanderlog_add_flight` and `wanderlog_edit_flight` — add a flight to the trip's Flights section (created if missing) and correct an existing flight's airports, local dates/times, confirmation number, or notes. Flights are referenced by code (`"UA3553"`, `"UA 3553"`), route (`"EWR-YYZ"`), or ordinal (`"1st flight"`); ambiguous references list the candidates instead of guessing. Flight notes now show up in `wanderlog_get_trip`.
+- `wanderlog_remove_place` removes flights by code (`"UA3555"`, `"UA 3555"`), route (`"EWR-YYZ"`), or ordinal (`"2nd flight"`). Role keywords such as `"the flight"`, `"the hotel"` or `"the train"` no longer silently pick the first block when the trip has several; every place-reference tool now lists the candidates instead.
 - Place and custom-list ordering tools support explicit 1-based positions with safe boundary validation.
 - `wanderlog_move_place` moves an existing place between custom lists and itinerary days while preserving its complete metadata.
 - Custom-list lifecycle operations now reject duplicate or ambiguous section headings instead of silently changing the first match.

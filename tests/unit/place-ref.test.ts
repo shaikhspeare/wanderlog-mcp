@@ -220,3 +220,21 @@ describe("resolvePlaceRef role keywords for transit/rental", () => {
     }
   });
 });
+
+describe("resolvePlaceRef role keywords with several blocks", () => {
+  it("returns ambiguous instead of the first block when a role has more than one", () => {
+    const trip = transitTrip();
+    const transit = trip.itinerary.sections.find((s) => s.type === "transit")!;
+    transit.blocks.push({
+      id: 12,
+      type: "bus",
+      carrier: "Megabus",
+    } as (typeof transit.blocks)[number]);
+    const result = resolvePlaceRef(trip, "the bus");
+    expect(result.kind).toBe("ambiguous");
+    if (result.kind !== "ambiguous") return;
+    expect(result.candidates.map((c) => c.block.id)).toEqual([11, 12]);
+    const second = resolvePlaceRef(trip, "2nd bus");
+    expect(second.kind === "unique" && second.match.block.id).toBe(12);
+  });
+});
