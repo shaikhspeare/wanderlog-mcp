@@ -6,9 +6,7 @@ import { resolveDay } from "../resolvers/day.js";
 import { NOTE_MARKDOWN_HINT } from "../rich-text.js";
 import type { PlaceData } from "../types.js";
 import {
-  buildNoteDelta,
   buildPlaceBlock,
-  findBlockById,
   findDaySectionByDate,
   findPlacesToVisitSection,
   findSectionByRef,
@@ -150,7 +148,7 @@ export async function addPlace(
 
     const mutation = await submitOp(ctx, args.trip_key, async (lockedEntry, submit) => {
       const trip = lockedEntry.snapshot;
-      type Target = { sectionId: number; label: string };
+      type Target = { sectionIndex: number; label: string };
       const targets: Target[] = [];
 
       if (args.day) {
@@ -159,7 +157,7 @@ export async function addPlace(
         if (!found) {
           throw new WanderlogValidationError(`Day ${args.day} not found in trip`);
         }
-        targets.push({ sectionId: found.section.id, label: `day ${daySection.date}` });
+        targets.push({ sectionIndex: found.index, label: `day ${daySection.date}` });
       }
       if (args.section) {
         const found = findSectionByRef(trip, args.section);
@@ -168,7 +166,7 @@ export async function addPlace(
             `Section "${args.section}" not found in trip "${trip.title}". Use wanderlog_get_trip to see available sections.`,
           );
         }
-        targets.push({ sectionId: found.section.id, label: `section "${args.section}"` });
+        targets.push({ sectionIndex: found.index, label: `section "${args.section}"` });
       }
       if (targets.length === 0) {
         const places = findPlacesToVisitSection(trip);
@@ -179,68 +177,25 @@ export async function addPlace(
             "This is unexpected — Wanderlog usually creates one automatically. Try adding to a specific day instead.",
           );
         }
-        targets.push({ sectionId: places.section.id, label: "places to visit" });
+        targets.push({ sectionIndex: places.index, label: "places to visit" });
       }
 
-      for (const target of targets) {
-        const sectionIndex = lockedEntry.snapshot.itinerary.sections.findIndex(
-          (section) => section.id === target.sectionId,
-        );
-        if (sectionIndex < 0) {
-          throw new WanderlogError("Target section moved or was removed", "stale_target");
-        }
-        const section = lockedEntry.snapshot.itinerary.sections[sectionIndex]!;
-        const block = buildPlaceBlock(detail, userId);
-        const blockPath = ["itinerary", "sections", sectionIndex, "blocks", section.blocks.length];
-        const insertOps: Json0Op[] = [{ p: blockPath, li: block }];
-        if (imageKeys.length > 0) {
-          insertOps.push({ p: [...blockPath, "imageKeys"], oi: imageKeys });
-        }
-        await submit(insertOps);
-
-        if (args.note) {
-          const inserted = findBlockById(lockedEntry.snapshot, block.id);
-          if (!inserted || inserted.block.type !== "place") {
-            throw new WanderlogError("Inserted place could not be found", "stale_target");
-          }
-          await submit([
-            {
-              p: [
-                "itinerary",
-                "sections",
-                inserted.sectionIndex,
-                "blocks",
-                inserted.blockIndex,
-                "text",
-              ],
-              t: "rich-text",
-              o: buildNoteDelta(args.note).ops,
-            },
-          ]);
-        }
-
-        if (args.start_time || args.end_time) {
-          const inserted = findBlockById(lockedEntry.snapshot, block.id);
-          if (!inserted || inserted.block.type !== "place") {
-            throw new WanderlogError("Inserted place could not be found", "stale_target");
-          }
-          const currentPath = [
-            "itinerary",
-            "sections",
-            inserted.sectionIndex,
-            "blocks",
-            inserted.blockIndex,
-          ];
-          const timeOps: Json0Op[] = [];
-          if (args.start_time) {
-            timeOps.push({ p: [...currentPath, "startTime"], oi: args.start_time });
-          }
-          if (args.end_time) {
-            timeOps.push({ p: [...currentPath, "endTime"], oi: args.end_time });
-          }
-          await submit(timeOps);
-        }
+      // One submit for every field in every target: a place saved in steps is
+      // left half-done when a later submit fails, and the retry adds a second copy.
+      // Each target gets objects of its own, or the cache would edit both at once.
+      const ops: Json0Op[] = [];
+      for (const { sectionIndex } of targets) {
+        const { blocks } = trip.itinerary.sections[sectionIndex]!;
+        const blockPath = ["itinerary", "sections", sectionIndex, "blocks", blocks.length];
+        ops.push({
+          p: blockPath,
+          li: buildPlaceBlock(structuredClone(detail), userId, { note: args.note }),
+        });
+        if (imageKeys.length > 0) ops.push({ p: [...blockPath, "imageKeys"], oi: [...imageKeys] });
+        if (args.start_time) ops.push({ p: [...blockPath, "startTime"], oi: args.start_time });
+        if (args.end_time) ops.push({ p: [...blockPath, "endTime"], oi: args.end_time });
       }
+      await submit(ops);
       return {
         labelList: targets.map((target) => target.label).join(" and "),
         tripTitle: trip.title,
