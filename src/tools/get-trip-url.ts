@@ -30,9 +30,17 @@ type Args = {
 };
 
 export function pickKey(trip: TripPlan, mode: "edit" | "view" | "suggest"): string {
-  if (mode === "view") return trip.viewKey ?? trip.editKey ?? trip.key;
-  if (mode === "suggest") return trip.suggestKey ?? trip.editKey ?? trip.key;
-  return trip.editKey ?? trip.key;
+  if (mode === "edit") return trip.editKey ?? trip.key;
+  const key = mode === "view" ? trip.viewKey : trip.suggestKey;
+  if (!key) {
+    const readOnly = trip.viewKey ? 'If a read-only link will do, use mode "view". ' : "";
+    throw new WanderlogError(
+      `"${trip.title}" has no ${mode} link`,
+      "no_share_link",
+      `${readOnly}Use mode "edit" only if the user wants to give full editing access.`,
+    );
+  }
+  return key;
 }
 
 export function buildTripUrl(
