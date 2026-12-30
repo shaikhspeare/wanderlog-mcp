@@ -262,6 +262,7 @@ export function buildPlaceBlock(
       travelerNames?: string[];
       confirmationNumber?: string | null;
     };
+    note?: string;
     startTime?: string;
     endTime?: string;
   } = {},
@@ -270,7 +271,7 @@ export function buildPlaceBlock(
     id: generateBlockId(),
     type: "place",
     place,
-    text: { ops: [{ insert: "\n" }] },
+    text: buildNoteDelta(extras.note),
     addedBy: { type: "user", userId },
     imageSize: "small",
     upvotedBy: [],
