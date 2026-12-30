@@ -266,7 +266,15 @@ export class ShareDBClient extends EventEmitter {
         const pending = this.pendingOps.get(frame.seq)!;
         this.pendingOps.delete(frame.seq);
         clearTimeout(pending.timer);
-        pending.reject(new WanderlogError(errMsg, "ws_op_rejected"));
+        // When two people save at the same moment, Wanderlog refuses one of the two
+        // edits, but now and then that is the one it kept.
+        pending.reject(
+          new WanderlogError(
+            errMsg,
+            "ws_op_rejected",
+            "Someone else may have changed the trip at the same moment, and this edit may have been saved all the same. Read the trip again before retrying.",
+          ),
+        );
         return;
       }
 
@@ -318,6 +326,9 @@ export class ShareDBClient extends EventEmitter {
       pending.resolve();
       return;
     }
+
+    // Before it accepts an edit of ours, Wanderlog repeats the edits it saved just before.
+    if (frame.v < this._version) return;
 
     if (frame.op && frame.op.length > 0) {
       this._version = frame.v + 1;
@@ -398,6 +409,12 @@ export class ShareDBClient extends EventEmitter {
     } finally {
       this.subscribePromise = undefined;
     }
+  }
+
+  /** Asks for the trip as it is now; subscribe() keeps returning the one it first got. */
+  async refresh(): Promise<TripPlan> {
+    this.snapshot = undefined;
+    return this.subscribe();
   }
 
   private async doSubscribe(): Promise<TripPlan> {

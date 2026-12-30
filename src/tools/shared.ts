@@ -1,5 +1,5 @@
 import type { AppContext } from "../context.js";
-import type { CacheEntry } from "../cache/trip-cache.js";
+import { type CacheEntry, isOutdated } from "../cache/trip-cache.js";
 import { WanderlogError, WanderlogValidationError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
 import { resolveDay } from "../resolvers/day.js";
@@ -47,9 +47,10 @@ async function withSubmitLock<T>(tripKey: string, fn: () => Promise<T>): Promise
  *
  * Rules:
  * - Per-trip mutex: concurrent calls on the same trip serialize automatically.
- * - Each successful batch is applied to the stable entry before `submit` returns.
- * - Ambiguous submit failures and local apply failures invalidate the cache.
- * - Confirmed server rejections and callback errors leave the cache intact.
+ * - Each successful batch is applied to the stable entry before `submit` returns,
+ *   or, while someone else is editing too, the trip is read again.
+ * - Submit failures and local apply failures invalidate the cache, unless nothing was sent.
+ * - Callback errors leave the cache intact.
  */
 export async function submitOp<T>(
   ctx: AppContext,
@@ -64,7 +65,7 @@ export async function submitOp<T>(
         if (!client.isSubscribed) {
           throw new WanderlogError(`Trip ${tripKey} is not subscribed`, "not_subscribed");
         }
-        await submitWithRateLimitRetry(client, ops);
+        await submitWithRateLimitRetry(client, ops, entry);
       } catch (err) {
         if (!isConfirmedNonApplication(err)) {
           ctx.tripCache.invalidate(tripKey);
@@ -78,18 +79,17 @@ export async function submitOp<T>(
         ctx.tripCache.invalidate(tripKey);
         throw err;
       }
+      if (isOutdated(entry)) {
+        // The edit is saved, so failing to read the trip again must not look like a failed edit.
+        await ctx.tripCache.getEntry(tripKey).catch(() => ctx.tripCache.invalidate(tripKey));
+      }
     };
 
     return mutate(entry, submit);
   });
 }
 
-const CONFIRMED_NON_APPLICATION_CODES = new Set([
-  "empty_op",
-  "rate_limited",
-  "ws_not_open",
-  "ws_op_rejected",
-]);
+const CONFIRMED_NON_APPLICATION_CODES = new Set(["empty_op", "rate_limited", "ws_not_open"]);
 
 function isConfirmedNonApplication(err: unknown): boolean {
   return err instanceof WanderlogError && CONFIRMED_NON_APPLICATION_CODES.has(err.code);
@@ -99,11 +99,13 @@ const RATE_LIMIT_RETRY_DELAYS_MS = [2_000, 4_000, 8_000];
 
 // A rate-limited op (code 4001) is rejected before the server processes it —
 // it never acks and never applies — so resubmitting the same ops at the same
-// version is safe. Burst mutations (e.g. an LLM building a full itinerary)
-// hit the limit routinely; waiting out the window beats surfacing an error.
+// version is safe, unless someone else edited the trip while we waited. Burst
+// mutations (e.g. an LLM building a full itinerary) hit the limit routinely;
+// waiting out the window beats surfacing an error.
 async function submitWithRateLimitRetry(
   client: { submit(ops: Json0Op[]): Promise<void> },
   ops: Json0Op[],
+  entry: CacheEntry,
 ): Promise<void> {
   let attempt = 0;
   for (;;) {
@@ -116,6 +118,7 @@ async function submitWithRateLimitRetry(
         throw err;
       }
       await new Promise((r) => setTimeout(r, RATE_LIMIT_RETRY_DELAYS_MS[attempt]));
+      if (isOutdated(entry)) throw err;
       attempt += 1;
     }
   }
