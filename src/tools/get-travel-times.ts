@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { WanderlogError, WanderlogValidationError } from "../errors.js";
 import { resolveDay } from "../resolvers/day.js";
-import type { DistanceLeg, PlaceBlock, Section, TripPlan } from "../types.js";
+import type { PlaceBlock, Section, TripPlan } from "../types.js";
 import { isPlaceBlock } from "../types.js";
 import { findDaySectionByDate, resolveSectionRef } from "./shared.js";
 
@@ -27,11 +27,12 @@ export const getTravelTimesInputSchema = {
 
 export const getTravelTimesDescription = `
 Computes travel distance and time between consecutive places in a day, in the order they are
-currently arranged — the same numbers Wanderlog shows between itinerary items.
+currently arranged — the same numbers Wanderlog shows between itinerary items. They are estimates
+without live traffic, so leave some slack.
 
 Use it to sanity-check a day ("is day 2 too spread out?"), to answer "how long from X to Y?",
 or to decide a better order before calling wanderlog_reorder_places. Legs are returned per
-day with a total; places without coordinates are skipped.
+day with a total; places without a location are left out and named.
 `.trim();
 
 type Args = {
@@ -40,14 +41,9 @@ type Args = {
   travel_mode?: TravelMode;
 };
 
-type Leg = {
-  from: string;
-  to: string;
-  distanceText: string;
-  durationText: string;
-  distanceM: number;
-  durationS: number;
-};
+/** Measured on 58 drives over 2 km on Jeju, December 2026: 1.26x at the median, 1.8x at most. */
+const KOREA_DRIVING_WARNING =
+  "Wanderlog's driving times run short in South Korea: on Jeju, Naver Map's are typically a quarter longer and sometimes close to double. Check any drive that matters in Naver Map, and do not present these times as reliable.";
 
 export function legKey(from: string, to: string, mode: string): string {
   return JSON.stringify([from, to, mode]);
@@ -61,6 +57,13 @@ function sectionLabel(section: Section): string {
 function placesWithCoords(section: Section): PlaceBlock[] {
   return section.blocks.filter(
     (b): b is PlaceBlock => isPlaceBlock(b) && !!b.place.geometry?.location && !!b.place.place_id,
+  );
+}
+
+function namesWithoutCoords(section: Section): string[] {
+  const routed = placesWithCoords(section);
+  return section.blocks.flatMap((b) =>
+    isPlaceBlock(b) && !routed.includes(b) ? [b.place.name] : [],
   );
 }
 
@@ -79,15 +82,21 @@ function resolveScope(trip: TripPlan, day?: string): Section[] {
   }
   const bySection = resolveSectionRef(trip, day);
   if (bySection.kind === "unique") return [bySection.match.section];
-  throw new WanderlogValidationError(`No day or list matching "${day}" in "${trip.title}".`);
+  throw new WanderlogValidationError(
+    bySection.kind === "ambiguous"
+      ? `${bySection.candidates.length} lists are called "${day}" in "${trip.title}". Rename one, or ask for a day.`
+      : `No day or list matching "${day}" in "${trip.title}".`,
+  );
 }
 
-function fmtTotal(seconds: number, metres: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
-  const time = h > 0 ? `${h}h ${m}m` : `${m} min`;
+function formatDuration(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+function formatDistance(metres: number): string {
   const km = metres / 1000;
-  return `${time}, ${km >= 10 ? km.toFixed(0) : km.toFixed(1)} km`;
+  return `${km.toFixed(km < 10 ? 1 : 0)} km`;
 }
 
 export async function getTravelTimes(
@@ -107,15 +116,10 @@ export async function getTravelTimes(
       .map((section) => ({ section, places: placesWithCoords(section) }))
       .filter((r) => r.places.length >= 2);
     if (runs.length === 0) {
-      const scope = args.day ? `"${args.day}"` : "any day";
-      return {
-        content: [
-          {
-            type: "text",
-            text: `${scope} in "${trip.title}" has fewer than two places with locations — nothing to route.`,
-          },
-        ],
-      };
+      const text = args.day
+        ? `"${args.day}" in "${trip.title}" has fewer than two places with a location, so there is nothing to route.`
+        : `No day in "${trip.title}" has two places with a location yet, so there is nothing to route.`;
+      return { content: [{ type: "text", text }] };
     }
 
     const legs = await ctx.rest.getDistances({
@@ -131,44 +135,45 @@ export async function getTravelTimes(
     });
 
     const out: string[] = [`Travel times in "${trip.title}" (${mode}):`];
-    for (const run of runs) {
-      const rows: Leg[] = [];
+    for (const { section, places } of runs) {
+      const rows: string[] = [];
+      let seconds = 0;
+      let metres = 0;
       let missing = 0;
-      for (let i = 0; i < run.places.length - 1; i++) {
-        const a = run.places[i]!;
-        const b = run.places[i + 1]!;
-        const leg: DistanceLeg | undefined = legs[legKey(a.place.place_id, b.place.place_id, mode)];
-        const route = leg?.route;
+      for (const [i, to] of places.slice(1).entries()) {
+        const from = places[i]!;
+        const leg = `  ${from.place.name} → ${to.place.name}`;
+        const route = legs[legKey(from.place.place_id, to.place.place_id, mode)]?.route;
         if (!route?.distance || !route.duration) {
           missing++;
-          rows.push({
-            from: a.place.name,
-            to: b.place.name,
-            distanceText: "?",
-            durationText: "no route",
-            distanceM: 0,
-            durationS: 0,
-          });
+          rows.push(`${leg}: no route`);
           continue;
         }
-        rows.push({
-          from: a.place.name,
-          to: b.place.name,
-          distanceText: route.distance.text,
-          durationText: route.duration.text,
-          distanceM: route.distance.value,
-          durationS: route.duration.value,
-        });
+        // Wanderlog's own texts mix miles and kilometres, so format the numbers.
+        seconds += route.duration.value;
+        metres += route.distance.value;
+        rows.push(
+          `${leg}: ${formatDuration(route.duration.value)} (${formatDistance(route.distance.value)})`,
+        );
       }
-      const totalS = rows.reduce((s, r) => s + r.durationS, 0);
-      const totalM = rows.reduce((s, r) => s + r.distanceM, 0);
+      const gap = missing
+        ? `, without the ${missing} leg${missing === 1 ? " that has" : "s that have"} no route`
+        : "";
       out.push(
         "",
-        `${sectionLabel(run.section)} — total ${fmtTotal(totalS, totalM)}${missing ? ` (${missing} leg(s) unroutable)` : ""}`,
+        `${sectionLabel(section)} — total ${formatDuration(seconds)}, ${formatDistance(metres)}${gap}`,
+        ...rows,
       );
-      for (const r of rows) {
-        out.push(`  ${r.from} → ${r.to}: ${r.durationText} (${r.distanceText})`);
+      const left = namesWithoutCoords(section);
+      if (left.length > 0) {
+        out.push(
+          `  Left out, as ${left.length === 1 ? "it has" : "they have"} no location: ${left.join(", ")}`,
+        );
       }
+    }
+    const isKorea = entry.geos?.some((geo) => [geo.name, geo.countryName].includes("South Korea"));
+    if (mode === "driving" && isKorea) {
+      out.push("", KOREA_DRIVING_WARNING);
     }
     out.push(
       "",
