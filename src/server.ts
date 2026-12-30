@@ -16,6 +16,11 @@ import { addHotel, addHotelDescription, addHotelInputSchema } from "./tools/add-
 import { addNote, addNoteDescription, addNoteInputSchema } from "./tools/add-note.js";
 import { addPlace, addPlaceDescription, addPlaceInputSchema } from "./tools/add-place.js";
 import { createTrip, createTripDescription, createTripInputSchema } from "./tools/create-trip.js";
+import {
+  getPlaceDetails,
+  getPlaceDetailsDescription,
+  getPlaceDetailsInputSchema,
+} from "./tools/get-place-details.js";
 import { getTrip, getTripDescription, getTripInputSchema } from "./tools/get-trip.js";
 import { getTripUrl, getTripUrlDescription, getTripUrlInputSchema } from "./tools/get-trip-url.js";
 import {
@@ -301,6 +306,24 @@ export function buildServer(ctx: AppContext): McpServer {
       inputSchema: getGuideInputSchema,
     },
     requireAuth(ctx, async (args) => getGuide(ctx, args as Parameters<typeof getGuide>[1])),
+  );
+
+  server.registerTool(
+    "wanderlog_get_place_details",
+    {
+      title: "Look up details for a place (hours, rating, contact)",
+      description: getPlaceDetailsDescription,
+      inputSchema: getPlaceDetailsInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    requireAuth(ctx, async (args) =>
+      getPlaceDetails(ctx, args as Parameters<typeof getPlaceDetails>[1]),
+    ),
   );
 
   server.registerTool(
