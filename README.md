@@ -107,6 +107,7 @@ and a ryokan in Shinjuku."
 | `wanderlog_search_places`             | Find real-world places near a trip's destination                                                  |
 | `wanderlog_search_guides`             | List user-written travel guides for a destination, with fallback suggestions when none exist      |
 | `wanderlog_get_guide`                 | Read the full content of a public Wanderlog guide (sections, places, notes)                       |
+| `wanderlog_get_place_details`         | Look up a place's opening hours, rating, address, phone, website and status                       |
 | `wanderlog_search_hotels`             | Search Wanderlog's hotel aggregator (airbnb/expedia/google/kayak) with per-vendor deal comparison |
 | `wanderlog_create_trip`               | Create a new trip with destination + date range                                                   |
 | `wanderlog_delete_trip`               | Permanently delete a trip; requires its exact title as confirmation                               |
