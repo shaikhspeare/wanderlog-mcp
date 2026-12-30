@@ -30,8 +30,8 @@ const FLIGHT_KEYWORDS = new Set(["the flight", "flight", "my flight", "flights"]
  *     "1st flight", "second flight", "last flight", "2nd UA3553"
  *   - A departure-date filter: "UA3553 on 2027-01-28" or "the flight on day 2"
  *
- * Unlike resolvePlaceRef, "the flight" never silently picks the first of
- * several flights: edits to the wrong booking are hard to notice.
+ * "the flight" never silently picks the first of several flights: edits to the
+ * wrong booking are hard to notice.
  */
 export function resolveFlightRef(trip: TripPlan, ref: string): FlightRefResult {
   const normalized = ref.replace(/\s+/g, " ").trim().toLowerCase();

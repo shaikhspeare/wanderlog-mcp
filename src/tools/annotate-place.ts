@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { WanderlogError, WanderlogValidationError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
-import { resolvePlaceRef } from "../resolvers/place-ref.js";
+import { listCandidates, resolvePlaceRef } from "../resolvers/place-ref.js";
 import { deltaPlainText, markdownToDelta, NOTE_MARKDOWN_HINT } from "../rich-text.js";
 import { isPlaceBlock, type QuillDelta } from "../types.js";
 import { extractDeltaText } from "./remove-note.js";
@@ -87,17 +87,12 @@ export async function annotatePlace(
         );
       }
       if (resolved.kind === "ambiguous") {
-        const lines = resolved.candidates.map((c, i) => {
-          const name = isPlaceBlock(c.block) ? c.block.place.name : `block #${c.block.id}`;
-          const loc = c.section.date ? `day ${c.section.date}` : c.section.heading || "unscheduled";
-          return `  ${i + 1}. ${name} (${loc})`;
-        });
         return {
           response: {
             content: [
               {
                 type: "text" as const,
-                text: `Multiple places match "${args.place}":\n${lines.join("\n")}\n\nRetry with a more specific reference or an ordinal prefix (e.g. "1st ${args.place}").`,
+                text: `Multiple places match "${args.place}":\n${listCandidates(entry.snapshot, args.place, resolved.candidates)}\n\nRetry with the reference shown for the right one.`,
               },
             ],
           },

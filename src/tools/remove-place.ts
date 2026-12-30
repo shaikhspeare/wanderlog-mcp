@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { WanderlogError, WanderlogNotFoundError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
-import { resolvePlaceRef } from "../resolvers/place-ref.js";
+import { listCandidates, resolvePlaceRef } from "../resolvers/place-ref.js";
 import { isPlaceBlock } from "../types.js";
 import { submitOp } from "./shared.js";
 
@@ -28,8 +28,7 @@ Supported reference forms:
   - Combined: "2nd Queenstown Gardens on May 4"
 
 If the reference is ambiguous (multiple places match), the tool returns a numbered list of
-candidates and does NOT make any change. Re-call with an ordinal prefix ("1st X", "2nd X") or
-a more specific filter to pick the one you want.
+candidates and does NOT make any change. Re-call with the reference shown for the one you want.
 `.trim();
 
 type Args = {
@@ -49,25 +48,12 @@ export async function removePlace(
         throw new WanderlogNotFoundError("Place", args.place_ref);
       }
       if (resolved.kind === "ambiguous") {
-        const lines = resolved.candidates
-          .slice(0, 10)
-          .map((candidate, index) => {
-            const name = isPlaceBlock(candidate.block)
-              ? candidate.block.place.name
-              : `${candidate.block.type} block`;
-            return `  ${index + 1}. ${name} — ${formatLocation(candidate.section)} (${ordinalLabel(index + 1)})`;
-          })
-          .join("\n");
-        const firstCandidateName = isPlaceBlock(resolved.candidates[0]!.block)
-          ? resolved.candidates[0]!.block.place.name
-          : "the block";
-        const retryHint = `Call this tool again with an ordinal to pick one, e.g. place_ref: "1st ${firstCandidateName}" or "last ${firstCandidateName}". You can also combine with a day filter, e.g. "2nd ${firstCandidateName} on day 2".`;
         return {
           response: {
             content: [
               {
                 type: "text" as const,
-                text: `"${args.place_ref}" matches ${resolved.candidates.length} places:\n${lines}\n\n${retryHint}`,
+                text: `"${args.place_ref}" matches ${resolved.candidates.length} places:\n${listCandidates(trip, args.place_ref, resolved.candidates)}\n\nNothing was removed. Call this tool again with the reference shown for the right one.`,
               },
             ],
             isError: true,
@@ -116,10 +102,4 @@ function formatLocation(section: {
   }
   if (section.heading) return `"${section.heading}"`;
   return `"${section.type ?? "section"}"`;
-}
-
-function ordinalLabel(n: number): string {
-  const suffix = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return `${n}${suffix[(v - 20) % 10] ?? suffix[v] ?? suffix[0]}`;
 }
