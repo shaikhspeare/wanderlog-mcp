@@ -104,6 +104,7 @@ export async function createTrip(
       `  3. wanderlog_add_checklist — add a day-specific task list if useful (e.g. "bring cash", "book ahead")`,
       `Also call wanderlog_add_hotel for accommodation, and wanderlog_add_checklist (no day) for a packing list.`,
       `A great itinerary interleaves places and notes — don't add all places first and skip the notes.`,
+      `Once the places to stay are in, call wanderlog_add_safety_info for the official emergency numbers. Never write one from memory.`,
     ].join("\n");
     return { content: [{ type: "text", text }] };
   } catch (err) {

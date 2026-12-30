@@ -15,6 +15,7 @@ export type PlaceData = {
   photo_urls?: string[];
   business_status?: string;
   opening_hours?: { weekday_text?: string[] };
+  address_components?: Array<{ long_name: string; short_name: string; types: string[] }>;
   amenities?: Record<string, boolean>;
 };
 
