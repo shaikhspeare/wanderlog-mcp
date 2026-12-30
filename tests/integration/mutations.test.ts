@@ -104,10 +104,19 @@ describe("Mutation tools (live round-trip)", () => {
     expect(foundInDay1).toBe(true);
   }, 30_000);
 
-  it("annotate_place replaces the castle's note instead of appending to it", async () => {
+  it("annotate_place replaces the castle's note and times instead of appending to them", async () => {
     expect(tripKey).toBeDefined();
-    for (const note of ["NOT YET BOOKED", "BOOKED for 10:00"]) {
-      const result = await annotatePlace(ctx, { trip_key: tripKey!, place: "Castelo", note });
+    for (const [note, start_time, end_time] of [
+      ["NOT YET BOOKED", "09:00", "10:00"],
+      ["BOOKED for 10:00", "10:00", "11:30"],
+    ]) {
+      const result = await annotatePlace(ctx, {
+        trip_key: tripKey!,
+        place: "Castelo",
+        note,
+        start_time,
+        end_time,
+      });
       if (result.isError) {
         throw new Error(`annotate_place failed: ${result.content[0]!.text}`);
       }
@@ -122,6 +131,7 @@ describe("Mutation tools (live round-trip)", () => {
       ?.map((op) => (typeof op.insert === "string" ? op.insert : ""))
       .join("");
     expect(noteText).toBe("BOOKED for 10:00\n");
+    expect(castle).toMatchObject({ startTime: "10:00", endTime: "11:30" });
   }, 30_000);
 
   it("move_block reorders day places in both directions without changing their blocks", async () => {

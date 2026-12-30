@@ -31,10 +31,12 @@ function makeCtx(note: string) {
   } as unknown as TripPlan;
 
   const entry = { snapshot: trip, version: 1, geos: [] };
+  const saves: Json0Op[][] = [];
   const client = {
     isSubscribed: true,
     version: 1,
-    async submit(_ops: Json0Op[]) {
+    async submit(ops: Json0Op[]) {
+      saves.push(ops);
       this.version++;
     },
   };
@@ -54,11 +56,52 @@ function makeCtx(note: string) {
     (entry.snapshot.itinerary.sections[0]!.blocks[0]! as { text?: QuillDelta }).text;
   const currentNote = () => extractDeltaText(currentDelta());
 
-  return { ctx, currentNote, currentDelta };
+  const currentPlace = () => entry.snapshot.itinerary.sections[0]!.blocks[0]!;
+
+  return { ctx, currentNote, currentDelta, currentPlace, saves };
 }
 
 const annotate = (ctx: AppContext, note: string) =>
   annotatePlace(ctx, { trip_key: "trip", place: "Le Bistrot des Bleus", note });
+
+describe("annotatePlace times", () => {
+  const args = { trip_key: "trip", place: "Le Bistrot des Bleus" };
+
+  it("saves a note and both times together, so none of them can be left out", async () => {
+    const { ctx, currentNote, currentPlace, saves } = makeCtx("old\n");
+
+    await annotatePlace(ctx, { ...args, note: "Booked", start_time: "19:30", end_time: "21:00" });
+
+    expect(saves).toHaveLength(1);
+    expect(currentNote()).toBe("Booked\n");
+    expect(currentPlace()).toMatchObject({ startTime: "19:30", endTime: "21:00" });
+  });
+
+  it("replaces times that are already there", async () => {
+    const { ctx, currentPlace, saves } = makeCtx("\n");
+
+    await annotatePlace(ctx, { ...args, start_time: "19:30", end_time: "21:00" });
+    await annotatePlace(ctx, { ...args, start_time: "18:00" });
+
+    expect(currentPlace()).toMatchObject({ startTime: "18:00", endTime: "21:00" });
+    expect(saves[1]).toEqual([
+      { p: ["itinerary", "sections", 0, "blocks", 0, "startTime"], od: "19:30", oi: "18:00" },
+    ]);
+  });
+
+  it("reports the times the place has now, not only the ones that were sent", async () => {
+    const { ctx } = makeCtx("\n");
+    const reply = async (times: { start_time?: string; end_time?: string }) =>
+      (await annotatePlace(ctx, { ...args, ...times })).content[0]!.text;
+
+    expect(await reply({ end_time: "21:00" })).toContain("Time: until 21:00.");
+    expect(await reply({ start_time: "19:30" })).toContain("Time: 19:30–21:00.");
+    expect(await reply({ start_time: "22:00" })).toContain(
+      "Time: 22:00–21:00. That ends before it starts, so check both times.",
+    );
+    expect(await reply({ end_time: "23:00" })).toContain("Time: 22:00–23:00.");
+  });
+});
 
 describe("annotatePlace note replacement", () => {
   it("replaces an existing note instead of appending to it", async () => {
@@ -124,8 +167,9 @@ describe("annotatePlace note replacement", () => {
   it("writes a list over a list, ending in the right line format", async () => {
     const { ctx, currentDelta } = makeCtx("old\n");
 
-    await annotate(ctx, "- a\n  - b");
-    await annotate(ctx, "**Neu**\n1. x");
+    // Read without the line break at its end, "- b" is no list item but plain text.
+    expect((await annotate(ctx, "- a\n  - b")).isError).toBeFalsy();
+    expect((await annotate(ctx, "**Neu**\n1. x")).isError).toBeFalsy();
 
     expect(currentDelta()?.ops).toEqual([
       { insert: "Neu", attributes: { bold: true } },

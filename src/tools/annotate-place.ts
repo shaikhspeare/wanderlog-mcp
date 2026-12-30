@@ -3,11 +3,10 @@ import type { AppContext } from "../context.js";
 import { WanderlogError, WanderlogValidationError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
 import { resolvePlaceRef } from "../resolvers/place-ref.js";
-import { deltaPlainText, markdownToDelta, NOTE_MARKDOWN_HINT } from "../rich-text.js";
+import { deltaPlainText, NOTE_MARKDOWN_HINT } from "../rich-text.js";
 import { isPlaceBlock, type QuillDelta } from "../types.js";
-import { extractDeltaText } from "./remove-note.js";
 import {
-  assertBlockAtPath,
+  buildNoteDelta,
   buildNoteReplaceDelta,
   findBlockById,
   normalizeNote,
@@ -104,67 +103,27 @@ export async function annotatePlace(
         };
       }
 
-      const blockId = resolved.match.block.id;
-      const placeName = isPlaceBlock(resolved.match.block)
-        ? resolved.match.block.place.name
-        : `block #${blockId}`;
+      const { sectionIndex, blockIndex, block } = resolved.match;
+      const blockId = block.id;
+      const placeName = isPlaceBlock(block) ? block.place.name : `block #${blockId}`;
+      const fields = block as Record<string, unknown>;
+      const blockPath = ["itinerary", "sections", sectionIndex, "blocks", blockIndex];
 
+      const ops: Json0Op[] = [];
       if (args.note) {
-        const current = findBlockById(entry.snapshot, blockId);
-        if (!current) throw new WanderlogError("Place moved or was removed", "stale_target");
-        const target = assertBlockAtPath(
-          entry.snapshot,
-          current.sectionIndex,
-          current.blockIndex,
-          blockId,
-        );
-        const textOps: Json0Op[] = [
-          {
-            p: [
-              "itinerary",
-              "sections",
-              current.sectionIndex,
-              "blocks",
-              current.blockIndex,
-              "text",
-            ],
-            t: "rich-text",
-            o: buildNoteReplaceDelta((target as { text?: QuillDelta }).text, args.note),
-          },
-        ];
-        await submit(textOps);
+        const o = buildNoteReplaceDelta(fields.text as QuillDelta | undefined, args.note);
+        ops.push({ p: [...blockPath, "text"], t: "rich-text", o });
       }
-
-      if (args.start_time || args.end_time) {
-        const current = findBlockById(entry.snapshot, blockId);
-        if (!current) throw new WanderlogError("Place moved or was removed", "stale_target");
-        const block = assertBlockAtPath(
-          entry.snapshot,
-          current.sectionIndex,
-          current.blockIndex,
-          blockId,
-        );
-        const blockPath = [
-          "itinerary",
-          "sections",
-          current.sectionIndex,
-          "blocks",
-          current.blockIndex,
-        ];
-        const timeOps: Json0Op[] = [];
-        const existingBlock = block as Record<string, unknown>;
-        if (args.start_time) {
-          const op: Json0Op = { p: [...blockPath, "startTime"], oi: args.start_time };
-          if ("startTime" in existingBlock) op.od = existingBlock.startTime as string | null;
-          timeOps.push(op);
-        }
-        if (args.end_time) {
-          const op: Json0Op = { p: [...blockPath, "endTime"], oi: args.end_time };
-          if ("endTime" in existingBlock) op.od = existingBlock.endTime as string | null;
-          timeOps.push(op);
-        }
-        await submit(timeOps);
+      for (const [field, value] of [
+        ["startTime", args.start_time],
+        ["endTime", args.end_time],
+      ] as const) {
+        if (!value) continue;
+        const op: Json0Op = { p: [...blockPath, field], oi: value };
+        if (field in fields) op.od = fields[field] as string | null;
+        ops.push(op);
       }
+      await submit(ops);
 
       const updated = findBlockById(entry.snapshot, blockId)?.block;
       if (!updated) {
@@ -172,21 +131,32 @@ export async function annotatePlace(
       }
       const record = updated as Record<string, unknown>;
       // Equality, not `includes`: an appended note still contains the new text.
-      const noteText = normalizeNote(extractDeltaText(record.text as QuillDelta | undefined));
+      const noteText = (delta: unknown) => normalizeNote(deltaPlainText(delta as QuillDelta));
       if (
-        (args.note && noteText !== normalizeNote(deltaPlainText(markdownToDelta(args.note)))) ||
+        (args.note && noteText(record.text) !== noteText(buildNoteDelta(args.note))) ||
         (args.start_time && record.startTime !== args.start_time) ||
         (args.end_time && record.endTime !== args.end_time)
       ) {
         throw new WanderlogError("Updated place fields could not be verified", "stale_target");
       }
-      return { placeName, tripTitle: entry.snapshot.title };
+      return {
+        placeName,
+        tripTitle: entry.snapshot.title,
+        startTime: record.startTime as string | null | undefined,
+        endTime: record.endTime as string | null | undefined,
+      };
     });
     if ("response" in result && result.response) return result.response;
 
     const parts = [`Updated ${result.placeName} in "${result.tripTitle}".`];
-    if (args.start_time) {
-      parts.push(`Time: ${args.start_time}${args.end_time ? `–${args.end_time}` : ""}.`);
+    if (args.start_time || args.end_time) {
+      const { startTime, endTime } = result;
+      parts.push(
+        `Time: ${startTime ? [startTime, endTime].filter(Boolean).join("–") : `until ${endTime}`}.`,
+      );
+      if (startTime && endTime && endTime <= startTime) {
+        parts.push("That ends before it starts, so check both times.");
+      }
     }
     if (args.note) {
       const preview = args.note.length > 60 ? `${args.note.slice(0, 57)}…` : args.note;
