@@ -5,6 +5,7 @@ import type { ShareDBClient, ShareDBPool } from "../transport/sharedb.js";
 import type { Geo, TripPlan } from "../types.js";
 
 const COLD_READ_TIMEOUT_MS = 5_000;
+const EDITING_TOGETHER_MS = 5 * 60_000;
 const TIMED_OUT = Symbol("timed out");
 
 export type CacheEntry = {
@@ -12,15 +13,28 @@ export type CacheEntry = {
   version: number;
   geos: Geo[];
   client: ShareDBClient;
+  /** The latest version of the trip that we did not make alone. */
+  newerVersion?: number;
   remoteOpListener: (ops: Json0Op[], version: number) => void;
   closedListener: (code: number) => void;
 };
 
+/** Someone else has edited the trip since we read it, so our copy may not match it. */
+export function isOutdated(entry: CacheEntry): boolean {
+  return (entry.newerVersion ?? 0) > entry.version;
+}
+
 /**
  * Live trip cache. On first access, validates the trip exists via REST
  * (fast 404 path for bad keys), then subscribes via ShareDBPool for live
- * updates. Incoming remote ops are applied to the cached doc so reads stay
- * current without refetching.
+ * updates.
+ *
+ * An edit by someone else only makes the entry outdated, and the next use asks
+ * for the trip again on the open connection. We cannot work out the new trip
+ * ourselves: when two people save at the same moment, Wanderlog sends the other
+ * edit twice, may move ours, and may even keep only one of the two after saying
+ * yes to both. One item too many in our copy, and the next edit hits another
+ * item than the one it named.
  *
  * Callers can read `entry.snapshot` and `entry.version` to prepare submit
  * ops with the correct version vector.
@@ -28,6 +42,7 @@ export type CacheEntry = {
 export class TripCache {
   private readonly entries = new Map<string, CacheEntry>();
   private readonly subscribing = new Map<string, Promise<CacheEntry>>();
+  private readonly othersEditedAt = new Map<string, number>();
 
   constructor(
     private readonly rest: RestClient,
@@ -47,7 +62,7 @@ export class TripCache {
    */
   async read(tripKey: string, timeoutMs = COLD_READ_TIMEOUT_MS): Promise<TripPlan> {
     const warm = this.entries.get(tripKey);
-    if (warm?.client.isSubscribed) return warm.snapshot;
+    if (warm?.client.isSubscribed && !isOutdated(warm)) return warm.snapshot;
 
     const subscribe = this.ensureEntry(tripKey);
     let timer: NodeJS.Timeout | undefined;
@@ -74,16 +89,15 @@ export class TripCache {
   }
 
   private async ensureEntry(tripKey: string): Promise<CacheEntry> {
-    const existing = this.entries.get(tripKey);
-    if (existing) {
-      if (existing.client.isSubscribed) return existing;
-      this.deleteEntry(tripKey);
-    }
-
     const pending = this.subscribing.get(tripKey);
     if (pending) return pending;
 
-    const promise = this.subscribeAndCache(tripKey);
+    const existing = this.entries.get(tripKey);
+    if (existing?.client.isSubscribed && !isOutdated(existing)) return existing;
+
+    const promise = existing?.client.isSubscribed
+      ? this.refresh(tripKey, existing)
+      : this.subscribeAndCache(tripKey);
     this.subscribing.set(tripKey, promise);
     try {
       return await promise;
@@ -92,7 +106,20 @@ export class TripCache {
     }
   }
 
+  /** Reads the trip again on the open connection, ten times faster than from scratch. */
+  private async refresh(tripKey: string, entry: CacheEntry): Promise<CacheEntry> {
+    try {
+      entry.snapshot = await entry.client.refresh();
+      entry.version = entry.client.version;
+      return entry;
+    } catch {
+      return this.subscribeAndCache(tripKey);
+    }
+  }
+
   private async subscribeAndCache(tripKey: string): Promise<CacheEntry> {
+    this.deleteEntry(tripKey);
+
     // REST pre-check: fails fast with 404 → WanderlogNotFoundError.
     // Without this, a bogus trip key hangs on the WS subscribe timeout.
     // The response also gives us the trip's associated geos, which the
@@ -103,15 +130,10 @@ export class TripCache {
     try {
       const snapshot = await client.subscribe();
 
-      const remoteOpListener = (ops: Json0Op[], version: number) => {
+      const remoteOpListener = (_ops: Json0Op[], version: number) => {
+        this.othersEditedAt.set(tripKey, Date.now());
         const current = this.entries.get(tripKey);
-        if (!current || current.client !== client) return;
-        try {
-          current.snapshot = applyOp(current.snapshot, ops);
-          current.version = version;
-        } catch {
-          this.deleteEntry(tripKey);
-        }
+        if (current?.client === client) current.newerVersion = version;
       };
       const closedListener = () => {
         if (this.entries.get(tripKey)?.client === client) {
@@ -152,10 +174,15 @@ export class TripCache {
   /**
    * Called after submitting an op ourselves. Applies the op locally and
    * bumps the version so the cache matches what the server just accepted.
+   * While someone else is editing too, the entry becomes outdated instead.
    */
   applyLocalOp(tripKey: string, ops: Json0Op[], newVersion: number): void {
     const entry = this.entries.get(tripKey);
     if (!entry) return;
+    if (Date.now() - (this.othersEditedAt.get(tripKey) ?? 0) < EDITING_TOGETHER_MS) {
+      entry.newerVersion = newVersion;
+      return;
+    }
     entry.snapshot = applyOp(entry.snapshot, ops);
     entry.version = newVersion;
   }

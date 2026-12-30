@@ -92,7 +92,7 @@ describe("submitOp rate-limit retry", () => {
     expect(fake.invalidateCount()).toBe(0);
   });
 
-  it.each(["empty_op", "ws_not_open", "ws_op_rejected"])(
+  it.each(["empty_op", "ws_not_open"])(
     "preserves the cache after confirmed non-application error %s",
     async (code) => {
       const fake = makeFakeContext([new WanderlogError("rejected", code)]);
@@ -104,16 +104,17 @@ describe("submitOp rate-limit retry", () => {
     },
   );
 
-  it("invalidates after an ambiguous non-rate-limit error", async () => {
-    const fake = makeFakeContext([new WanderlogError("Submit op timeout", "submit_timeout")]);
-    await expect(
-      submitOp(fake.ctx, "tripA", (_entry, submit) => submit(ops)),
-    ).rejects.toMatchObject({
-      code: "submit_timeout",
-    });
-    expect(fake.submitCalls()).toBe(1);
-    expect(fake.invalidateCount()).toBe(1);
-  });
+  it.each(["submit_timeout", "ws_op_rejected"])(
+    "invalidates after %s, which leaves open what the trip looks like now",
+    async (code) => {
+      const fake = makeFakeContext([new WanderlogError("failed", code)]);
+      await expect(
+        submitOp(fake.ctx, "tripA", (_entry, submit) => submit(ops)),
+      ).rejects.toMatchObject({ code });
+      expect(fake.submitCalls()).toBe(1);
+      expect(fake.invalidateCount()).toBe(1);
+    },
+  );
 });
 
 describe("ShareDBClient bare {code, message} rejection frames", () => {
