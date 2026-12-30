@@ -111,6 +111,7 @@ and a ryokan in Shinjuku."
 | `wanderlog_create_trip`               | Create a new trip with destination + date range                                                   |
 | `wanderlog_delete_trip`               | Permanently delete a trip; requires its exact title as confirmation                               |
 | `wanderlog_add_place`                 | Add a place to a specific day or general list                                                     |
+| `wanderlog_add_places`                | Add up to 15 places to one day or list in a single save, with notes and times                     |
 | `wanderlog_add_note`                  | Add a note (transit tips, booking info, local advice)                                             |
 | `wanderlog_edit_note`                 | Find-and-replace text in notes, place annotations, and checklists                                 |
 | `wanderlog_remove_note`               | Remove a standalone note block by natural-language reference                                      |

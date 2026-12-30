@@ -15,6 +15,7 @@ import {
 import { addHotel, addHotelDescription, addHotelInputSchema } from "./tools/add-hotel.js";
 import { addNote, addNoteDescription, addNoteInputSchema } from "./tools/add-note.js";
 import { addPlace, addPlaceDescription, addPlaceInputSchema } from "./tools/add-place.js";
+import { addPlaces, addPlacesDescription, addPlacesInputSchema } from "./tools/add-places.js";
 import { createTrip, createTripDescription, createTripInputSchema } from "./tools/create-trip.js";
 import { getTrip, getTripDescription, getTripInputSchema } from "./tools/get-trip.js";
 import { getTripUrl, getTripUrlDescription, getTripUrlInputSchema } from "./tools/get-trip-url.js";
@@ -177,6 +178,8 @@ of places. A complete itinerary uses these building blocks:
      get there, what to order, booking tips, opening hours. ALWAYS use "start_time" and
      "end_time" to schedule each place (e.g. start_time: "09:00", end_time: "10:30").
      This is one tool call instead of two — faster and the note lives on the place itself.
+     To lay out a whole day, wanderlog_add_places takes up to 15 places, each with its own note
+     and times, in one call.
   2. wanderlog_add_note — use ONLY for freestanding commentary between places: neighborhood
      context, multi-stop transit directions, or day-level tips not about a specific place.
      Do NOT use add_note for per-place context — use the "note" param on add_place instead.
@@ -347,6 +350,16 @@ export function buildServer(ctx: AppContext): McpServer {
       inputSchema: addPlaceInputSchema,
     },
     requireAuth(ctx, async (args) => addPlace(ctx, args as Parameters<typeof addPlace>[1])),
+  );
+
+  server.registerTool(
+    "wanderlog_add_places",
+    {
+      title: "Add several places to a day or list at once",
+      description: addPlacesDescription,
+      inputSchema: addPlacesInputSchema,
+    },
+    requireAuth(ctx, async (args) => addPlaces(ctx, args as Parameters<typeof addPlaces>[1])),
   );
 
   server.registerTool(
