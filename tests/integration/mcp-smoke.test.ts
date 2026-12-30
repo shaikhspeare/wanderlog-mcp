@@ -105,6 +105,7 @@ describe("MCP stdio server (smoke)", () => {
       "wanderlog_add_journal",
       "wanderlog_add_note",
       "wanderlog_add_place",
+      "wanderlog_add_places",
       "wanderlog_add_section",
       "wanderlog_add_transit",
       "wanderlog_annotate_place",
