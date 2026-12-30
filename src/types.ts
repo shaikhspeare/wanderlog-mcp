@@ -9,6 +9,8 @@ export type PlaceData = {
   formatted_address?: string;
   rating?: number;
   user_ratings_total?: number;
+  /** Google Maps page for the place. */
+  url?: string;
   website?: string;
   international_phone_number?: string;
   types?: string[];

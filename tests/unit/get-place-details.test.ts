@@ -82,4 +82,67 @@ describe("get_place_details", () => {
     expect(text).not.toContain("Rating");
     expect(text).not.toContain("Opening hours");
   });
+
+  /** The fixture's Park Güell, open every day but Tuesday, pinned on the given days as well. */
+  function pinned(...extraDays: string[]) {
+    const trip = fresh(checklistTrip);
+    const days = trip.itinerary.sections.filter((s) => s.mode === "dayPlan");
+    const park = days[0]!.blocks.find((b): b is PlaceBlock => b.type === "place")!;
+    for (const date of extraDays) {
+      days.find((s) => s.date === date)!.blocks.push({ ...structuredClone(park), id: 7001 });
+    }
+    const hours = [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+      "Sunday",
+    ].map((day) => `${day}: ${day === "Tuesday" ? "Closed" : "9:30 AM – 7:30 PM"}`);
+    return { trip, park, detail: { ...park.place, opening_hours: { weekday_text: hours } } };
+  }
+
+  it.each(["UTC", "Asia/Singapore", "America/Los_Angeles"])(
+    "picks out the hours for each day the place is planned on (%s)",
+    async (zone) => {
+      vi.stubEnv("TZ", zone);
+      const { trip, detail } = pinned("2026-06-02");
+      const { ctx } = makeFakeContext(trip, { getPlaceDetails: async () => detail });
+      const res = await getPlaceDetails(ctx, { trip_key: "T", place: "Park Güell" });
+      expect(res.content[0]!.text).toContain("Planned 2026-06-01, Monday: 9:30 AM – 7:30 PM");
+      expect(res.content[0]!.text).toContain("Planned 2026-06-02, Tuesday: Closed");
+      vi.unstubAllEnvs();
+    },
+  );
+
+  it("says when it could only show what was saved earlier", async () => {
+    const { trip, park } = pinned();
+    const { ctx } = makeFakeContext(trip, {
+      getPlaceDetails: async () => Promise.reject(new Error("offline")),
+    });
+    const res = await getPlaceDetails(ctx, { trip_key: "T", place: park.place.name });
+    expect(res.isError).toBeUndefined();
+    expect(res.content[0]!.text).toContain("saved when the place was added");
+  });
+
+  it("puts a closed place's status first and never shows the raw place_id", () => {
+    const text = formatPlaceDetails(
+      { ...detail, business_status: "CLOSED_PERMANENTLY", url: "https://maps.google.com/?cid=1" },
+      "test",
+    );
+    expect(text.split("\n")[1]).toBe("Status: CLOSED PERMANENTLY");
+    expect(text).toContain("https://maps.google.com/?cid=1");
+    expect(text).not.toContain(detail.place_id);
+    expect(formatPlaceDetails(detail, "test")).not.toContain(detail.place_id);
+  });
+
+  it("gives the same answer every time", async () => {
+    const { trip, detail } = pinned("2026-06-02");
+    const { ctx } = makeFakeContext(trip, { getPlaceDetails: async () => detail });
+    const ask = async () =>
+      (await getPlaceDetails(ctx, { trip_key: "T", place: "park guell" })).content;
+    const first = await ask();
+    for (let i = 0; i < 4; i++) expect(await ask()).toEqual(first);
+  });
 });

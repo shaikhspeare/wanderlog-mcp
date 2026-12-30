@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { WanderlogError, WanderlogValidationError } from "../errors.js";
 import { resolvePlaceRef } from "../resolvers/place-ref.js";
-import type { PlaceData } from "../types.js";
+import type { PlaceData, Section } from "../types.js";
 import { isPlaceBlock } from "../types.js";
 import { resolveEndpointPlace } from "./shared.js";
 
@@ -38,6 +38,9 @@ or to sanity-check a place before adding it. Resolution order:
   1. place_id if given (exact).
   2. A place already in the trip matching the reference (same syntax as wanderlog_remove_place).
   3. A place search biased to the trip's destination.
+
+For a place already planned on a day, the hours on that day are listed first. Hours are the
+regular weekly ones; public holidays can differ, so check with the place when it matters.
 `.trim();
 
 type Args = {
@@ -46,17 +49,37 @@ type Args = {
   place_id?: string;
 };
 
-export function formatPlaceDetails(p: PlaceData, source: string): string {
-  const lines: string[] = [`${p.name}`];
+function describeWhere(section: Section): string {
+  return section.date ? `day ${section.date}` : section.heading || "unscheduled";
+}
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** The opening hours on a given date, e.g. "Monday: 9:00 AM – 6:00 PM". */
+function hoursOn(place: PlaceData, date: string): string | undefined {
+  const weekday = WEEKDAYS[new Date(date).getUTCDay()];
+  return place.opening_hours?.weekday_text?.find((line) => line.startsWith(`${weekday}:`));
+}
+
+export function formatPlaceDetails(
+  p: PlaceData,
+  source: string,
+  plannedDates: string[] = [],
+): string {
+  const lines: string[] = [p.name];
+  if (p.business_status && p.business_status !== "OPERATIONAL") {
+    lines.push(`Status: ${p.business_status.replace(/_/g, " ")}`);
+  }
+  for (const date of plannedDates) {
+    const hours = hoursOn(p, date);
+    if (hours) lines.push(`Planned ${date}, ${hours}`);
+  }
   if (p.formatted_address) lines.push(`Address: ${p.formatted_address}`);
   if (p.rating !== undefined) {
     lines.push(`Rating: ★${p.rating} (${p.user_ratings_total ?? 0} reviews)`);
   }
   if (p.international_phone_number) lines.push(`Phone: ${p.international_phone_number}`);
   if (p.website) lines.push(`Website: ${p.website}`);
-  if (p.business_status && p.business_status !== "OPERATIONAL") {
-    lines.push(`Status: ${p.business_status}`);
-  }
   const hours = p.opening_hours?.weekday_text;
   if (hours && hours.length > 0) {
     lines.push("Opening hours:");
@@ -71,14 +94,7 @@ export function formatPlaceDetails(p: PlaceData, source: string): string {
         .map(([k]) => k.replace(/_/g, " "))
     : [];
   if (amenities.length > 0) lines.push(`Amenities: ${amenities.join(", ")}`);
-  const loc = p.geometry?.location;
-  if (loc) {
-    lines.push(`Coordinates: ${loc.lat}, ${loc.lng}`);
-    lines.push(
-      `Google Maps: https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}&query_place_id=${encodeURIComponent(p.place_id)}`,
-    );
-  }
-  lines.push(`place_id: ${p.place_id}`);
+  if (p.url) lines.push(`Google Maps: ${p.url}`);
   lines.push(`(${source})`);
   return lines.join("\n");
 }
@@ -97,16 +113,24 @@ export async function getPlaceDetails(
 
     let detail: PlaceData;
     let source: string;
+    let plannedDates: string[] = [];
     if (args.place_id) {
       detail = await ctx.rest.getPlaceDetails(args.place_id);
       source = "looked up by place_id";
     } else {
       const resolved = resolvePlaceRef(trip, args.place!);
-      if (resolved.kind === "ambiguous") {
-        const lines = resolved.candidates.map((c, i) => {
-          const name = isPlaceBlock(c.block) ? c.block.place.name : `block #${c.block.id}`;
-          const loc = c.section.date ? `day ${c.section.date}` : c.section.heading || "unscheduled";
-          return `  ${i + 1}. ${name} (${loc})`;
+      const matches =
+        resolved.kind === "ambiguous"
+          ? resolved.candidates
+          : resolved.kind === "unique"
+            ? [resolved.match]
+            : [];
+      const inTrip = matches.flatMap(({ block }) => (isPlaceBlock(block) ? [block.place] : []));
+      // One place planned on several days is still one place to look up.
+      if (resolved.kind === "ambiguous" && new Set(inTrip.map((p) => p.place_id)).size > 1) {
+        const lines = matches.map((c, i) => {
+          const name = isPlaceBlock(c.block) ? c.block.place.name : `${c.block.type} block`;
+          return `  ${i + 1}. ${name} (${describeWhere(c.section)})`;
         });
         return {
           content: [
@@ -117,26 +141,23 @@ export async function getPlaceDetails(
           ],
         };
       }
-      if (resolved.kind === "unique" && isPlaceBlock(resolved.match.block)) {
-        const inTrip = resolved.match.block.place;
-        // Re-fetch so hours/rating are current rather than whatever was
-        // frozen into the block when it was added.
+      const saved = inTrip[0];
+      if (saved) {
+        plannedDates = matches.flatMap(({ section }) => section.date ?? []);
+        source = `in "${trip.title}", ${matches.map((m) => describeWhere(m.section)).join(" and ")}`;
         try {
-          detail = await ctx.rest.getPlaceDetails(inTrip.place_id);
+          detail = await ctx.rest.getPlaceDetails(saved.place_id);
         } catch {
-          detail = inTrip;
+          detail = saved;
+          source += "; could not be refreshed, so this is what was saved when the place was added";
         }
-        const where = resolved.match.section.date
-          ? `day ${resolved.match.section.date}`
-          : resolved.match.section.heading || "unscheduled";
-        source = `in "${trip.title}", ${where}`;
       } else {
         detail = await resolveEndpointPlace(ctx, trip, entry.geos, args.place!);
         source = `search result near ${trip.title}; not in the trip`;
       }
     }
 
-    return { content: [{ type: "text", text: formatPlaceDetails(detail, source) }] };
+    return { content: [{ type: "text", text: formatPlaceDetails(detail, source, plannedDates) }] };
   } catch (err) {
     const msg =
       err instanceof WanderlogError
