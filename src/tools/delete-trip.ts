@@ -26,15 +26,17 @@ speculatively or as part of a cleanup sweep.
 
 type Args = z.infer<typeof deleteTripInputSchema>;
 
+const withoutStraySpaces = (title: string) => title.trim().replace(/\s+/g, " ");
+
 export async function deleteTrip(
   ctx: AppContext,
   args: Args,
 ): Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }> {
   try {
     const trip = await ctx.tripCache.get(args.trip_key);
-    if (trip.title !== args.confirm_title) {
+    if (withoutStraySpaces(trip.title) !== withoutStraySpaces(args.confirm_title)) {
       throw new WanderlogValidationError("confirm_title does not match the trip's current title.", {
-        hint: `The trip is titled "${trip.title}". Pass that exact string as confirm_title to proceed.`,
+        hint: "Nothing was deleted. Look the title up with wanderlog_list_trips and check with the user that this is the trip they want deleted before trying again.",
       });
     }
 
