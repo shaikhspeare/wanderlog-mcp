@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { WanderlogError, WanderlogNotFoundError, WanderlogValidationError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
-import { resolvePlaceRef } from "../resolvers/place-ref.js";
+import { listCandidates, resolvePlaceRef } from "../resolvers/place-ref.js";
 import { isPlaceBlock } from "../types.js";
 import {
   placeInsertionIndex,
@@ -64,16 +64,8 @@ export async function movePlace(
       const resolved = resolvePlaceRef(trip, args.place_ref);
       if (resolved.kind === "none") throw new WanderlogNotFoundError("Place", args.place_ref);
       if (resolved.kind === "ambiguous") {
-        const candidates = resolved.candidates
-          .map((candidate, index) => {
-            const name = isPlaceBlock(candidate.block)
-              ? candidate.block.place.name
-              : `${candidate.block.type} block`;
-            return `${index + 1}. ${name} in ${describeSection(candidate.section)}`;
-          })
-          .join("; ");
         throw new WanderlogValidationError(
-          `Place reference "${args.place_ref}" is ambiguous: ${candidates}. Retry with an ordinal and/or day filter.`,
+          `Place reference "${args.place_ref}" is ambiguous:\n${listCandidates(trip, args.place_ref, resolved.candidates)}\nRetry with the reference shown for the right one.`,
         );
       }
       const sourceBlock = resolved.match.block;

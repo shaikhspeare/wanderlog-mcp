@@ -1,6 +1,6 @@
 import { WanderlogNotFoundError, WanderlogValidationError } from "../errors.js";
 import { resolveDay } from "../resolvers/day.js";
-import { resolvePlaceRef, type PlaceRefMatch } from "../resolvers/place-ref.js";
+import { listCandidates, resolvePlaceRef, type PlaceRefMatch } from "../resolvers/place-ref.js";
 import type { PlaceBlock, Section, TripPlan } from "../types.js";
 import { isPlaceBlock } from "../types.js";
 import {
@@ -71,16 +71,8 @@ export function resolvePlaceWithinSection(
   const resolved = resolvePlaceRef(scopedTrip, placeRef);
   if (resolved.kind === "none") throw new WanderlogNotFoundError("Place", placeRef);
   if (resolved.kind === "ambiguous") {
-    const names = resolved.candidates
-      .map((candidate, index) => {
-        const name = isPlaceBlock(candidate.block)
-          ? candidate.block.place.name
-          : `${candidate.block.type} block`;
-        return `${index + 1}. ${name}`;
-      })
-      .join("; ");
     throw new WanderlogValidationError(
-      `Place reference "${placeRef}" is ambiguous within ${describeSection(sectionMatch.section)}: ${names}. Retry with an ordinal such as "1st ${placeRef}".`,
+      `Place reference "${placeRef}" is ambiguous within ${describeSection(sectionMatch.section)}:\n${listCandidates(scopedTrip, placeRef, resolved.candidates)}\nRetry with the reference shown for the right one.`,
     );
   }
   if (!isPlaceBlock(resolved.match.block)) {

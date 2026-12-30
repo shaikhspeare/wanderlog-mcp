@@ -3,7 +3,12 @@ import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { WanderlogError, WanderlogValidationError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
-import { resolvePlaceRef, type PlaceRefMatch } from "../resolvers/place-ref.js";
+import {
+  describeBlock,
+  listCandidates,
+  resolvePlaceRef,
+  type PlaceRefMatch,
+} from "../resolvers/place-ref.js";
 import type { Block, Section, TripPlan } from "../types.js";
 import { isPlaceBlock, isTransitBlock } from "../types.js";
 import { submitOp } from "./shared.js";
@@ -144,13 +149,13 @@ function buildMove(
 
     if (target.sectionIndex !== source.sectionIndex) {
       throw new WanderlogValidationError(
-        `Cannot move ${blockName(source.block)} ${relation} ${blockName(target.block)} because they are in different sections.`,
+        `Cannot move ${describeBlock(source.block)} ${relation} ${describeBlock(target.block)} because they are in different sections.`,
         "Cross-section moves are not supported. Choose a target in the same day or section.",
       );
     }
     if (target.block.id === source.block.id) {
       throw new WanderlogValidationError(
-        `Cannot move ${blockName(source.block)} ${relation} itself.`,
+        `Cannot move ${describeBlock(source.block)} ${relation} itself.`,
       );
     }
 
@@ -165,7 +170,7 @@ function buildMove(
   const originalBlock = structuredClone(source.block);
   const outcome: MoveOutcome = {
     moved: destinationIndex !== sourceIndex,
-    blockName: blockName(source.block),
+    blockName: describeBlock(source.block),
     sectionLabel: formatSection(source.section),
     tripTitle: trip.title,
     fromPosition: sourceIndex + 1,
@@ -213,33 +218,12 @@ function resolveUniqueBlock(trip: TripPlan, ref: string, label: string): PlaceRe
     );
   }
   if (result.kind === "ambiguous") {
-    const candidates = result.candidates
-      .map(
-        (candidate, index) =>
-          `  ${index + 1}. ${blockName(candidate.block)} — ${formatSection(candidate.section)}`,
-      )
-      .join("\n");
     throw new WanderlogValidationError(
-      `The ${label} reference "${ref}" is ambiguous:\n${candidates}`,
-      `Retry with an ordinal prefix such as "1st ${ref}" or add a day filter.`,
+      `The ${label} reference "${ref}" is ambiguous:\n${listCandidates(trip, ref, result.candidates)}`,
+      "Retry with the reference shown for the right one.",
     );
   }
   return result.match;
-}
-
-function blockName(block: Block): string {
-  if (isPlaceBlock(block)) return block.place.name;
-  if (block.type === "flight") {
-    const flightInfo = "flightInfo" in block ? block.flightInfo : undefined;
-    const airline = flightInfo?.airline?.iata;
-    const number = flightInfo?.number;
-    return airline || number ? `${airline ?? ""}${number ?? ""} flight` : "flight";
-  }
-  if (isTransitBlock(block)) {
-    return block.carrier ? `${block.carrier} ${block.type}` : block.type;
-  }
-  if (block.type === "rentalCar") return "rental car";
-  return `${block.type} block`;
 }
 
 function formatSection(section: Section): string {

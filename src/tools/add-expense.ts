@@ -2,8 +2,7 @@ import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { WanderlogError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
-import { resolvePlaceRef } from "../resolvers/place-ref.js";
-import { isPlaceBlock } from "../types.js";
+import { listCandidates, resolvePlaceRef } from "../resolvers/place-ref.js";
 import { generateBlockId, requireUserId, submitOp } from "./shared.js";
 
 export const addExpenseInputSchema = {
@@ -84,19 +83,12 @@ export async function addExpense(
       if (args.place) {
         const resolved = resolvePlaceRef(trip, args.place);
         if (resolved.kind === "ambiguous") {
-          const lines = resolved.candidates.map((c, i) => {
-            const name = isPlaceBlock(c.block) ? c.block.place.name : `block #${c.block.id}`;
-            const loc = c.section.date
-              ? `day ${c.section.date}`
-              : c.section.heading || "unscheduled";
-            return `  ${i + 1}. ${name} (${loc})`;
-          });
           return {
             response: {
               content: [
                 {
                   type: "text" as const,
-                  text: `Multiple places match "${args.place}":\n${lines.join("\n")}\n\nRetry with a more specific reference.`,
+                  text: `Multiple places match "${args.place}":\n${listCandidates(trip, args.place, resolved.candidates)}\n\nRetry with the reference shown for the right one.`,
                 },
               ],
             },
