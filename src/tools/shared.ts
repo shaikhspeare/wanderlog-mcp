@@ -3,6 +3,7 @@ import type { CacheEntry } from "../cache/trip-cache.js";
 import { WanderlogError, WanderlogValidationError } from "../errors.js";
 import type { Json0Op } from "../ot/apply.js";
 import { resolveDay } from "../resolvers/day.js";
+import { hasName } from "../resolvers/names.js";
 import { type DeltaOp, LINE_FORMATS, markdownToDelta } from "../rich-text.js";
 import type {
   AirportEndpoint,
@@ -10,6 +11,7 @@ import type {
   ChecklistItem,
   Geo,
   PlaceData,
+  PlaceSuggestion,
   QuillDelta,
   RentalCarEndpoint,
   Section,
@@ -626,6 +628,60 @@ export async function resolveEndpointPlace(
     );
   }
   return ctx.rest.getPlaceDetails(predictions[0]!.place_id);
+}
+
+/**
+ * Search near the trip for a place with this name.
+ *
+ * The search always answers with something nearby: for "Lotte Hotel Jeju" it can put another Lotte
+ * hotel first, for "Tapas Bar" an unrelated restaurant. A result with the asked name therefore
+ * goes before the top result. `remark` says so when no result or several have that name, and is
+ * empty otherwise; replies must pass it on.
+ */
+export async function findPlace(
+  ctx: AppContext,
+  trip: TripPlan,
+  geos: Geo[] | undefined,
+  query: string,
+): Promise<{ detail: PlaceData; remark: string }> {
+  const center = findTripCenter(trip, geos);
+  if (!center) {
+    throw new WanderlogValidationError(
+      `Cannot look up "${query}" in "${trip.title}" because no location anchor is available`,
+      "This trip has no associated geo and no existing places. Add a place via the Wanderlog UI first.",
+    );
+  }
+  const results = await ctx.rest.searchPlacesAutocomplete({
+    input: query,
+    sessionToken: crypto.randomUUID(),
+    location: { latitude: center.lat, longitude: center.lng },
+    radius: 15000,
+  });
+  if (results.length === 0) {
+    throw new WanderlogError(
+      `No place found matching "${query}" near ${trip.title}`,
+      "place_not_found",
+      {
+        hint: "Check the spelling, or try a more specific name that includes the city or neighborhood.",
+        followUps: ["Call wanderlog_search_places with a broader query to see nearby candidates."],
+      },
+    );
+  }
+
+  const nameOf = (result: PlaceSuggestion) =>
+    result.structured_formatting?.main_text ?? result.description.split(",")[0]!;
+  const named = results.filter((result) => hasName(query, nameOf(result), result.description));
+  const best = named[0] ?? results[0]!;
+  const detail = await ctx.rest.getPlaceDetails(best.place_id);
+  const address = best.structured_formatting?.secondary_text;
+  let remark = "";
+  // The search can add to a name what the place itself doesn't have: "Jeju International Airport (CJU)".
+  if (named.length === 0 && !hasName(query, detail.name, best.description)) {
+    remark = `No result is called "${query}"; the closest is ${detail.name}${address ? ` (${address})` : ""}. Check that it is the right place.`;
+  } else if (named.length > 1) {
+    remark = `${named.length} results are called "${query}"; this is the ${address ? `one at ${address}` : "first"}.`;
+  }
+  return { detail, remark };
 }
 
 /** Build a checklist block with pre-populated items. */
