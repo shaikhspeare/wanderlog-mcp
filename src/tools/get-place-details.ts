@@ -4,7 +4,7 @@ import { WanderlogError, WanderlogValidationError } from "../errors.js";
 import { resolvePlaceRef } from "../resolvers/place-ref.js";
 import type { PlaceData, Section } from "../types.js";
 import { isPlaceBlock } from "../types.js";
-import { resolveEndpointPlace } from "./shared.js";
+import { findPlace } from "./shared.js";
 
 export const getPlaceDetailsInputSchema = {
   trip_key: z
@@ -136,10 +136,16 @@ export async function getPlaceDetails(
           content: [
             {
               type: "text",
-              text: `Multiple places in "${trip.title}" match "${args.place}":\n${lines.join("\n")}\n\nRetry with a more specific reference or an ordinal prefix (e.g. "1st ${args.place}").`,
+              text: `Multiple places in "${trip.title}" match "${args.place}":\n${lines.join("\n")}\n\nRetry with the full name, and add the day if that is not enough, as in "${matches.map(({ block }) => isPlaceBlock(block) && block.place.name).find(Boolean)} on day 2".`,
             },
           ],
         };
+      }
+      if (matches.length > 0 && inTrip.length === 0) {
+        throw new WanderlogValidationError(
+          `"${args.place}" in "${trip.title}" is a ${matches[0]!.block.type}, not a place.`,
+          "Only places have details. wanderlog_get_trip shows what is saved for the others.",
+        );
       }
       const saved = inTrip[0];
       if (saved) {
@@ -152,8 +158,9 @@ export async function getPlaceDetails(
           source += "; could not be refreshed, so this is what was saved when the place was added";
         }
       } else {
-        detail = await resolveEndpointPlace(ctx, trip, entry.geos, args.place!);
-        source = `search result near ${trip.title}; not in the trip`;
+        const result = await findPlace(ctx, trip, entry.geos, args.place!);
+        detail = result.detail;
+        source = `search result near ${trip.title}; not in the trip${result.remark && `. ${result.remark}`}`;
       }
     }
 

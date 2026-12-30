@@ -74,6 +74,24 @@ describe("get_place_details", () => {
     const res = await getPlaceDetails(ctx, { trip_key: "T", place: "Bar del Pla" });
     expect(autocomplete).toHaveBeenCalled();
     expect(res.content[0]!.text).toContain("not in the trip");
+    expect(res.content[0]!.text).toContain('No result is called "Bar del Pla"');
+  });
+
+  it("does not look up a flight as if it were a place", async () => {
+    const trip = fresh(checklistTrip);
+    const flight = { id: 77, type: "flight", flightInfo: { number: 12 } };
+    trip.itinerary.sections.push({
+      ...trip.itinerary.sections[0]!,
+      id: 78,
+      type: "flights",
+      blocks: [flight as never],
+    });
+    const autocomplete = vi.fn();
+    const { ctx } = makeFakeContext(trip, { searchPlacesAutocomplete: autocomplete });
+    const res = await getPlaceDetails(ctx, { trip_key: "T", place: "the flight" });
+    expect(res.isError).toBe(true);
+    expect(res.content[0]!.text).toContain("is a flight, not a place");
+    expect(autocomplete).not.toHaveBeenCalled();
   });
 
   it("formats without optional fields", () => {
