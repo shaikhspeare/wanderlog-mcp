@@ -36,6 +36,11 @@ import {
   searchPlacesInputSchema,
 } from "./tools/search-places.js";
 import {
+  getTravelTimes,
+  getTravelTimesDescription,
+  getTravelTimesInputSchema,
+} from "./tools/get-travel-times.js";
+import {
   searchHotels,
   searchHotelsDescription,
   searchHotelsInputSchema,
@@ -281,6 +286,24 @@ export function buildServer(ctx: AppContext): McpServer {
       inputSchema: searchPlacesInputSchema,
     },
     requireAuth(ctx, async (args) => searchPlaces(ctx, args as Parameters<typeof searchPlaces>[1])),
+  );
+
+  server.registerTool(
+    "wanderlog_get_travel_times",
+    {
+      title: "Travel time and distance between consecutive places in a day",
+      description: getTravelTimesDescription,
+      inputSchema: getTravelTimesInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    requireAuth(ctx, async (args) =>
+      getTravelTimes(ctx, args as Parameters<typeof getTravelTimes>[1]),
+    ),
   );
 
   server.registerTool(
