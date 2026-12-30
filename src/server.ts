@@ -90,6 +90,11 @@ import {
   removeJournalDescription,
   removeJournalInputSchema,
 } from "./tools/remove-journal.js";
+import {
+  addSafetyInfo,
+  addSafetyInfoDescription,
+  addSafetyInfoInputSchema,
+} from "./tools/add-safety-info.js";
 import { addSection, addSectionDescription, addSectionInputSchema } from "./tools/add-section.js";
 import {
   updateSection,
@@ -203,6 +208,10 @@ of places. A complete itinerary uses these building blocks:
      metadata; wanderlog_reorder_places changes its position within one container.
      wanderlog_reorder_sections changes the relative order of custom lists. Never guess when
      a place or section reference is ambiguous — refine the reference first.
+  10. wanderlog_add_safety_info — call it for EVERY trip you plan, once the destination and the
+     places to stay are in. It adds the official police, ambulance and fire numbers for each
+     country, then lists what to look up near each stay (hospital, clinic, police station,
+     embassy). NEVER write an emergency number from memory: without a source, leave it out.
 
 Example add_place call with all features:
   wanderlog_add_place(trip_key, place: "Sensō-ji", day: "day 1",
@@ -546,6 +555,24 @@ export function buildServer(ctx: AppContext): McpServer {
     },
     requireAuth(ctx, async (args) =>
       removeJournal(ctx, args as Parameters<typeof removeJournal>[1]),
+    ),
+  );
+
+  server.registerTool(
+    "wanderlog_add_safety_info",
+    {
+      title: "Add official emergency numbers to a trip",
+      description: addSafetyInfoDescription,
+      inputSchema: addSafetyInfoInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    requireAuth(ctx, async (args) =>
+      addSafetyInfo(ctx, args as Parameters<typeof addSafetyInfo>[1]),
     ),
   );
 

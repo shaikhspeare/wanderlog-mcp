@@ -134,6 +134,7 @@ and a ryokan in Shinjuku."
 | `wanderlog_sort_day`                  | Sort a day's timed stops by start time; notes and untimed blocks stay where they are              |
 | `wanderlog_update_trip_dates`         | Change a trip's date range                                                                        |
 | `wanderlog_rename_day`                | Rename a day's heading (e.g. `"Barcelona"` → `"Arrival — Feria de Abril"`)                        |
+| `wanderlog_add_safety_info`           | Add each country's official police, ambulance and fire numbers, with source and dates             |
 | `wanderlog_add_section`               | Create a uniquely named custom list, optionally after another section                             |
 | `wanderlog_update_section`            | Rename a custom list while preventing duplicate headings                                          |
 | `wanderlog_delete_section`            | Permanently delete a custom list and all blocks inside it                                         |
@@ -325,6 +326,7 @@ The server injects instructions into the MCP `initialize` response that tell the
 - wanderlog-mcp runs entirely on your machine — there's no relay server
 - The startup auth probe validates your cookie without printing its value
 - To revoke access: log out of wanderlog.com (invalidates all sessions), then re-capture
+- `wanderlog_add_safety_info` also reads public [GOV.UK travel advice](https://www.gov.uk/foreign-travel-advice) pages ([Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)). It sends only the country's name, never your cookie or trip
 
 ## Contributing
 

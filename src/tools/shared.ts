@@ -683,6 +683,13 @@ export function isValidDate(dateStr: string): boolean {
   );
 }
 
+/** Today on the machine running the server. The UTC date can be a day off from the user's. */
+export function today(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 export function validateDateRange(startDate: string, endDate: string): void {
   // Both dates are validated as YYYY-MM-DD before this runs, so a
   // lexicographic compare matches chronological order.
