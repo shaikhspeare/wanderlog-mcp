@@ -105,6 +105,7 @@ and a ryokan in Shinjuku."
 | `wanderlog_get_trip_url`              | Get a shareable wanderlog.com link                                                                |
 | `wanderlog_get_trip_forwarding_email` | Get a trip's `trip+<id>@wanderlog.com` import address                                             |
 | `wanderlog_search_places`             | Find real-world places near a trip's destination                                                  |
+| `wanderlog_get_travel_times`          | Travel time and distance between the stops of a day, by car, public transport or on foot          |
 | `wanderlog_search_guides`             | List user-written travel guides for a destination, with fallback suggestions when none exist      |
 | `wanderlog_get_guide`                 | Read the full content of a public Wanderlog guide (sections, places, notes)                       |
 | `wanderlog_search_hotels`             | Search Wanderlog's hotel aggregator (airbnb/expedia/google/kayak) with per-vendor deal comparison |

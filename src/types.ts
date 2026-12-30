@@ -258,6 +258,22 @@ export type Journal = {
   [k: string]: unknown;
 };
 
+export type TripOptions = {
+  defaultTravelMode?: "driving" | "transit" | string;
+  [k: string]: unknown;
+};
+
+export type DistanceLeg = {
+  fromPlaceId: string;
+  toPlaceId: string;
+  travelMode: string;
+  route?: {
+    distance?: { value: number; text: string };
+    duration?: { value: number; text: string };
+    polyline?: string;
+  } | null;
+};
+
 export type TripPlan = {
   id: number;
   key: string;
@@ -276,7 +292,7 @@ export type TripPlan = {
   editors?: Contributor[];
   itinerary: {
     sections: Section[];
-    options?: unknown;
+    options?: TripOptions;
     budget?: Budget;
     journal?: Journal;
   };

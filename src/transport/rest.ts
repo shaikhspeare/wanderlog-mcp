@@ -6,6 +6,7 @@ import {
   WanderlogNotFoundError,
 } from "../errors.js";
 import type {
+  DistanceLeg,
   Geo,
   GeoWithGoodGuides,
   GuidesForGeoResponse,
@@ -183,6 +184,25 @@ export class RestClient {
       throw new WanderlogNotFoundError("Place", placeId);
     }
     return env.data;
+  }
+
+  /**
+   * Route legs between consecutive places in each run. Response is keyed by
+   * the JSON-encoded tuple `[fromPlaceId, toPlaceId, travelMode]`.
+   */
+  async getDistances(args: {
+    placeRuns: Array<{
+      sectionId: number;
+      places: Array<{ id: string; longitude: number; latitude: number }>;
+    }>;
+    travelMode: "driving" | "transit" | "walking";
+  }): Promise<Record<string, DistanceLeg>> {
+    const env = await this.request<Envelope<{ data?: Record<string, DistanceLeg> }>>(
+      "POST",
+      "/api/directions/distancesForMode",
+      { body: args },
+    );
+    return env.data ?? {};
   }
 
   async geoAutocomplete(query: string): Promise<
