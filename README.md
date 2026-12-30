@@ -288,12 +288,6 @@ WANDERLOG_COOKIE = "s%3A...your value here..."
 
 Run `/mcp` inside Codex to confirm the server loaded.
 
-#### Smithery (one-click install)
-
-```bash
-npx @smithery/cli install wanderlog-mcp --client claude
-```
-
 ### Step 3 — Verify
 
 Ask your agent: _"What trips do I have in Wanderlog?"_
